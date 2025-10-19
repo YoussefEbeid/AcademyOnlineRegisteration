@@ -1,0 +1,32 @@
+﻿@inject NavigationManager NavigationManager
+
+<nav class="navbar navbar-expand-lg navbar-dark navbar-with-logo fixed-top" dir="ltr">
+  <div class="container">
+    <a class="navbar-brand" href="/">Arab Academy Registration System</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMain" aria-controls="navMain" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navMain">
+      <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+        <li class="nav-item"><NavLink class="nav-link" href="/menu">Home</NavLink></li>
+        <li class="nav-item"><NavLink class="nav-link" href="/registration">Registration</NavLink></li>
+      </ul>
+      @if (IsLoggedIn)
+      {
+        <button @onclick="Logout" class="btn btn-outline-light btn-sm">Logout</button>
+      }
+    </div>
+  </div>
+</nav>
+
+@code {
+    // Mock State for demonstration
+    private bool IsLoggedIn = true;
+
+    private void Logout()
+    {
+        // --- PROFFESSIONAL LOGIC: Clear Auth Token/State ---
+        Console.WriteLine("User logged out.");
+        NavigationManager.NavigateTo("/login");
+    }
+}

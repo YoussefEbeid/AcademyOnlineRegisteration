@@ -1,0 +1,1636 @@
+﻿@page "/registration"
+@using Online_Registeration.Client.Services
+@using Online_Registeration.Client.Shared
+@using Online_Registeration.Shared.DTOs
+
+<style>
+    .view-only-row {
+        background-color: #f8f9fa !important;
+        opacity: 0.8;
+    }
+    
+    .view-only-badge {
+        background-color: #e9ecef !important;
+        color: #6c757d !important;
+        border: 1px solid #dee2e6 !important;
+    }
+    
+    .department-filter {
+        border: 2px solid #007bff;
+        border-radius: 8px;
+    }
+    
+    .course-table {
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+</style>
+
+<PageTitle>تسجيل المقررات</PageTitle>
+
+<div class="container py-4" dir="@(isEnglish ? "ltr" : "rtl")">
+    <div>
+
+        <!-- STUDENT STATUS CHECK -->
+        @if (studentStatus != "Active" || !isWithinEnrollmentPeriod)
+        {
+            <div class="alert alert-danger" role="alert">
+                <h4 class="alert-heading">@(isEnglish ? "Registration Not Available" : "التسجيل غير متاح")</h4>
+                <p>
+                    @if (studentStatus == "Withdrawn")
+                    {
+                        <span>@(isEnglish ? "Your student status is Withdrawn. You cannot register for courses. Please contact the academic office for more information." : "حالتك الطلابية منسحبة. لا يمكنك التسجيل في المقررات. يرجى التواصل مع المكتب الأكاديمي للمزيد من المعلومات.")</span>
+                    }
+                    else if (studentStatus == "Suspended")
+                    {
+                        <span>@(isEnglish ? "Your student status is Suspended. You cannot register for courses. Please contact the academic office for more information." : "حالتك الطلابية معلقة. لا يمكنك التسجيل في المقررات. يرجى التواصل مع المكتب الأكاديمي للمزيد من المعلومات.")</span>
+                    }
+                    else if (studentStatus == "Graduated")
+                    {
+                        <span>@(isEnglish ? "Your student status is Graduated. You cannot register for courses." : "حالتك الطلابية خريج. لا يمكنك التسجيل في المقررات.")</span>
+                    }
+                    else if (!isWithinEnrollmentPeriod)
+                    {
+                        <span>@(isEnglish ? $"Registration period is closed. Enrollment is only available from {enrollmentStartDate:dd/MM/yyyy} to {enrollmentEndDate:dd/MM/yyyy}. Current date: {DateTime.Now:dd/MM/yyyy}" : $"فترة التسجيل مغلقة. التسجيل متاح فقط من {enrollmentStartDate:dd/MM/yyyy} إلى {enrollmentEndDate:dd/MM/yyyy}. التاريخ الحالي: {DateTime.Now:dd/MM/yyyy}")</span>
+                    }
+                </p>
+                <hr>
+                <p class="mb-0">
+                    <a href="/menu" class="btn btn-primary">@(isEnglish ? "Return to Menu" : "العودة للقائمة")</a>
+                </p>
+            </div>
+        }
+        else
+        {
+        <!-- HEADER & STUDENT INFO CARD -->
+        <div class="card shadow-sm border-0 mb-3">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h1 class="h3 text-primary mb-0">@(isEnglish ? "Course Registration Page" : "صفحة تسجيل المقررات")</h1>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn @(isEnglish ? "btn-outline-primary" : "btn-primary")" @onclick="() => SetLanguage(false)">عربي</button>
+                        <button type="button" class="btn @(isEnglish ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetLanguage(true)">English</button>
+                    </div>
+                </div>
+                 <div class="text-muted mb-3">@(isEnglish ? "Current Semester: " : "الفصل الدراسي الحالي: ")<strong>@(isEnglish ? CalculateSemester(RegistrationNumber) : CalculateSemesterArabic(RegistrationNumber))</strong></div>
+                <div class="row g-2 small">
+                    <div class="col-6 col-md-3"><div class="p-2 bg-light rounded">@(isEnglish ? "Student: " : "الطالب: ")<strong>@StudentName</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="p-2 bg-light rounded">@(isEnglish ? "Registered Hours: " : "الساعات المسجلة: ")<strong>@CurrentCredits</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="p-2 bg-light rounded text-success">@(isEnglish ? "Available Hours: " : "الساعات المتاحة: ")<strong>@(MaxCredits - CurrentCredits)</strong></div></div>
+                    <div class="col-6 col-md-3"><div class="p-2 bg-light rounded text-danger">@(isEnglish ? "Maximum: " : "الحد الأقصى: ")<strong>@MaxCredits</strong></div></div>
+                </div>
+                @if (CurrentCredits > MaxCredits)
+                {
+                    <div class="alert alert-danger mt-2">@(isEnglish ? "Warning: You have exceeded the maximum allowed credit hours!" : "تنبيه: لقد تجاوزت الحد الأقصى للساعات المسموح به!")</div>
+                }
+            </div>
+        </div>
+
+        <!-- REGISTRATION ACTIONS AND COURSE LIST -->
+        <div class="row g-3 mb-3">
+            
+            <!-- Available Courses Section (2/3 width on desktop) -->
+            <div class="col-12 col-lg-8">
+                <div class="card shadow-sm h-100">
+                <div class="card-body">
+                <h2 class="h5 mb-3">@(isEnglish ? "Available Courses for Registration" : "المقررات المتاحة للتسجيل")</h2>
+                
+                <!-- Filter and Search -->
+                <div class="row g-2 mb-3">
+                    <div class="col-12 col-sm-4">
+                    <select @bind="selectedDepartment" @bind:after="OnDepartmentChanged" class="form-select form-select-sm department-filter">
+                        <option value="">@(isEnglish ? "All Departments" : "جميع الأقسام")</option>
+                        @foreach (var dept in GetDepartmentsInCollege())
+                        {
+                            <option value="@dept">@dept @(dept == StudentDept ? "(Your Department)" : "")</option>
+                        }
+                    </select>
+                    </div>
+                    <div class="col-12 col-sm-8">
+                    <input type="text" @bind="searchTerm" placeholder="@(isEnglish ? "Search by course name or code..." : "بحث باسم المقرر أو الكود...")" class="form-control form-control-sm" />
+                    </div>
+                </div>
+
+                <!-- Course List Table -->
+                <div class="table-responsive course-table" style="min-height:400px;">
+                    <table class="table table-sm align-middle">
+                        <thead class="table-light sticky-top">
+                            <tr>
+                                <th class="text-end">@(isEnglish ? "Code" : "كود")</th>
+                                <th class="text-end">@(isEnglish ? "Course Name" : "اسم المقرر")</th>
+                                <th class="text-center">@(isEnglish ? "Period" : "الفترة")</th>
+                                <th class="text-center">@(isEnglish ? "Hours" : "الساعات")</th>
+                                <th class="text-center">@(isEnglish ? "Status" : "الحالة")</th>
+                                <th class="text-end">@(isEnglish ? "Action" : "الإجراء")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!FilteredCourses.Any())
+                            {
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">
+                                        @(isEnglish ? "No courses found. Please check your filters or search terms." : "لم يتم العثور على مقررات. يرجى التحقق من المرشحات أو مصطلحات البحث.")
+                                        <br />
+                                        <small>Debug: Total courses = @allCourses.Count, Filtered = @FilteredCourses.Count(), Selected Dept = "@selectedDepartment", Search = "@searchTerm"</small>
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var course in FilteredCourses)
+                                {
+                                    <CourseRow @key="@course.CourseCode"
+                                               Course="@course" 
+                                               IsExpanded="@(course.CourseCode == expandedCourseCode)"
+                                               IsEnglish="@isEnglish"
+                                               IsStudentDepartment="@(course.Dept == StudentDept)"
+                                               CurrentStudentSemester="@GetCurrentStudentSemester()"
+                                               OnToggleSections="ToggleSections"
+                                               OnRegisterSection="(args) => RegisterSection(args.courseCode, args.sectionId, args.credits, args.schedule, args.instructor, args.sectionType, args.group)"
+                                               OnCapacityChanged="RefreshCourseRows"
+                                               />
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                </div>
+                </div>
+            </div>
+
+            <!-- Sidebar: Schedule & Actions -->
+            <div class="col-12 col-lg-4">
+                <div class="d-flex flex-column gap-3">
+                
+                <!-- Registration Summary -->
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                    <h3 class="h5 mb-3">@(isEnglish ? "Currently Registered Courses" : "المقررات المسجلة حالياً")</h3>
+                    
+                    <div class="min-vh-25">
+                        @if (currentSchedule.Any(e => e.SectionType == "Course"))
+                        {
+                            @foreach (var courseGroup in currentSchedule.Where(e => e.SectionType == "Course").GroupBy(e => e.CourseCode))
+                            {
+                                var course = courseGroup.First();
+                                var lectureSection = currentSchedule.FirstOrDefault(e => e.CourseCode == course.CourseCode && e.SectionType == "Lecture");
+                                var labSection = currentSchedule.FirstOrDefault(e => e.CourseCode == course.CourseCode && e.SectionType == "Lab");
+                                
+                                <div class="d-flex justify-content-between align-items-center border rounded p-2 mb-2">
+                                    <div class="small">
+                                        <div class="fw-semibold">@course.CourseCode - @course.Title</div>
+                                        <div class="text-muted">
+                                            @course.Credits @(isEnglish ? "hours" : "ساعات") | 
+                                            <span class="text-muted">@GetCurrentStudentSemester()</span>
+                                            @if (!string.IsNullOrEmpty(course.Group))
+                                            {
+                                                <span class="badge bg-info ms-1">@course.Group</span>
+                                            }
+                                        </div>
+                                        @if (lectureSection != null && !string.IsNullOrEmpty(lectureSection.Instructor))
+                                        {
+                                            <div class="text-muted small">
+                                                <i class="fas fa-chalkboard-teacher me-1"></i>
+                                                @(isEnglish ? "Lecture" : "محاضرة"): @lectureSection.Instructor
+                                            </div>
+                                        }
+                                        @if (labSection != null && !string.IsNullOrEmpty(labSection.Instructor))
+                                        {
+                                            <div class="text-muted small">
+                                                <i class="fas fa-flask me-1"></i>
+                                                @(isEnglish ? "Lab" : "مختبر"): @labSection.Instructor
+                                            </div>
+                                        }
+                                    </div>
+                                    <button @onclick="() => DropSection(course.EnrollmentId, course.Credits)" class="btn btn-outline-danger btn-sm">@(isEnglish ? "Delete" : "حذف")</button>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <p class="text-muted text-center py-2 small">@(isEnglish ? "No courses registered yet." : "لم يتم تسجيل أي مقررات بعد.")</p>
+                        }
+                    </div>
+                    </div>
+                </div>
+
+                <!-- Delete All & Confirm Button -->
+                <div class="d-grid gap-2">
+                    <button @onclick="ConfirmDeleteAll" class="btn btn-danger">@(isEnglish ? "Delete All Courses for This Semester" : "حذف جميع المقررات لهذا الفصل")</button>
+                    <button @onclick="ConfirmSubmit" class="btn btn-success">@(isEnglish ? "Confirm and Submit Registration" : "تأكيد وإرسال التسجيل")</button>
+                </div>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- SCHEDULE GRID (Using Shared Component) -->
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <TimetableGrid ScheduleData="@scheduleDisplayData" />
+            </div>
+        </div>
+
+        @if (showDeleteModal)
+        {
+            <DeleteAllModal OnClose="CloseDeleteModal" OnConfirm="DeleteAllRegistrations" IsEnglish="@isEnglish" />
+        }
+
+        @if (showToast)
+        {
+            <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1055;">
+                <div class="toast show" role="alert" aria-live="assertive" aria-atomic="true">
+                    <div class="toast-header">
+                        <strong class="me-auto">@(toastType == "success" ? "Success" : "Error")</strong>
+                        <button type="button" class="btn-close" @onclick="() => showToast = false"></button>
+                    </div>
+                    <div class="toast-body">
+                        @toastMessage
+                    </div>
+                </div>
+            </div>
+        }
+        }
+    </div>
+</div>
+
+@code {
+    [Inject]
+    public IClientEnrollmentService EnrollmentService { get; set; }
+    [Inject]
+    public IJSRuntime JS { get; set; }
+    [Inject]
+    public NavigationManager NavigationManager { get; set; }
+
+    // --- State and Mock Data (MVVM-ish State) ---
+    private string StudentName = "Ahmed Mohamed Al-Attar";
+    private string RegistrationNumber = "2100124";
+    private string StudentDept = "Electrical Engineering";
+    private int MaxCredits = 18;
+    private int CurrentCredits = 0; 
+    private string studentStatus = "Active";
+    
+    // Enrollment period validation
+    private DateTime enrollmentStartDate = new DateTime(2025, 10, 18);
+    private DateTime enrollmentEndDate = new DateTime(2025, 10, 30);
+    private bool isWithinEnrollmentPeriod => DateTime.Now >= enrollmentStartDate && DateTime.Now <= enrollmentEndDate; 
+
+    private string selectedDepartment = "Electrical Engineering"; // Default to Electrical Engineering
+    private string searchTerm = "";
+    private string expandedCourseCode = "";
+    private bool showDeleteModal = false;
+    private string toastMessage = "";
+    private string toastType = "";
+    private bool showToast = false;
+    private bool isEnglish = true;
+
+    // --- DTOs (Referencing mock data structures for now) ---
+    public class CourseModel { public string CourseCode { get; set; } = string.Empty; public string Title { get; set; } = string.Empty; public int Credits { get; set; } public string Dept { get; set; } = string.Empty; public string PrereqStatus { get; set; } = "OK"; public int Semester { get; set; } = 1; }
+    public class EnrollmentViewModel { public int EnrollmentId { get; set; } public string CourseCode { get; set; } = string.Empty; public int SectionId { get; set; } public string Title { get; set; } = string.Empty; public int Credits { get; set; } public string Schedule { get; set; } = string.Empty; public string Instructor { get; set; } = string.Empty; public string SectionType { get; set; } = string.Empty; public string Group { get; set; } = string.Empty; public int Semester { get; set; } = 1; }
+
+    private List<CourseModel> allCourses = new List<CourseModel>
+    {
+        // Faculty of Engineering - Mechanical Engineering
+        new CourseModel { CourseCode = "ME101", Title = "Engineering Mechanics", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "OK", Semester = 1 },
+        new CourseModel { CourseCode = "ME102", Title = "Engineering Drawing", Credits = 2, Dept = "Mechanical Engineering", PrereqStatus = "OK", Semester = 2 },
+        new CourseModel { CourseCode = "ME201", Title = "Thermodynamics", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "Requires ME101", Semester = 3 },
+        new CourseModel { CourseCode = "ME202", Title = "Fluid Mechanics", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "Requires ME101", Semester = 4 },
+        new CourseModel { CourseCode = "ME301", Title = "Machine Design", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "Requires ME201,ME202", Semester = 5 },
+        new CourseModel { CourseCode = "ME302", Title = "Manufacturing Processes", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "OK", Semester = 6 },
+
+        // Faculty of Engineering - Electrical Engineering
+        new CourseModel { CourseCode = "EE101", Title = "Circuit Analysis", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 1 },
+        new CourseModel { CourseCode = "EE102", Title = "Digital Logic Design", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 2 },
+        new CourseModel { CourseCode = "EE201", Title = "Electronics", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "Requires EE101", Semester = 3 },
+        new CourseModel { CourseCode = "EE202", Title = "Signals and Systems", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "Requires EE101", Semester = 4 },
+        new CourseModel { CourseCode = "EE301", Title = "Power Systems", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "Requires EE201", Semester = 5 },
+        new CourseModel { CourseCode = "EE302", Title = "Control Systems", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 6 },
+
+        // Faculty of Engineering - Civil Engineering
+        new CourseModel { CourseCode = "CE101", Title = "Engineering Materials", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK", Semester = 1 },
+        new CourseModel { CourseCode = "CE102", Title = "Surveying", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK", Semester = 2 },
+        new CourseModel { CourseCode = "CE201", Title = "Structural Analysis", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "Requires CE101", Semester = 3 },
+        new CourseModel { CourseCode = "CE202", Title = "Concrete Design", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "Requires CE201", Semester = 4 },
+        new CourseModel { CourseCode = "CE301", Title = "Highway Engineering", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "Requires CE102", Semester = 5 },
+        new CourseModel { CourseCode = "CE302", Title = "Water Resources", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "Requires CE201", Semester = 6 },
+        new CourseModel { CourseCode = "CE401", Title = "Advanced Structural Design", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "Requires CE301,CE302", Semester = 7 },
+        new CourseModel { CourseCode = "CE402", Title = "Project Management", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "Requires CE401", Semester = 8 },
+        
+        // Example of illogical prerequisite (for testing)
+        new CourseModel { CourseCode = "CE501", Title = "Advanced Project Design", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "Requires CE601", Semester = 5 },
+        new CourseModel { CourseCode = "CE601", Title = "Future Course", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK", Semester = 9 },
+
+        // Faculty of Engineering - Chemical Engineering
+        new CourseModel { CourseCode = "ChE101", Title = "Chemical Process Calculations", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK", Semester = 1 },
+        new CourseModel { CourseCode = "ChE102", Title = "Organic Chemistry", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK", Semester = 2 },
+        new CourseModel { CourseCode = "ChE201", Title = "Heat Transfer", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "Requires ChE101", Semester = 3 },
+        new CourseModel { CourseCode = "ChE202", Title = "Mass Transfer", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "Requires ChE101", Semester = 4 },
+        new CourseModel { CourseCode = "ChE301", Title = "Chemical Reactor Design", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "Requires ChE201,ChE202", Semester = 5 },
+        new CourseModel { CourseCode = "ChE302", Title = "Process Control", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK", Semester = 6 },
+
+        // Faculty of Engineering - Marine Engineering
+        new CourseModel { CourseCode = "MarE101", Title = "Marine Engineering Fundamentals", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "MarE102", Title = "Ship Construction", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "MarE201", Title = "Marine Propulsion", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "Requires MarE101" },
+        new CourseModel { CourseCode = "MarE202", Title = "Marine Electrical Systems", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "Requires MarE101" },
+        new CourseModel { CourseCode = "MarE301", Title = "Ship Maintenance", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "Requires MarE201" },
+        new CourseModel { CourseCode = "MarE302", Title = "Marine Safety", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+
+        // College of Computing & Information Technology - Computer Science
+        new CourseModel { CourseCode = "CS101", Title = "Introduction to Programming", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CS102", Title = "Programming Lab", Credits = 1, Dept = "Computer Science", PrereqStatus = "Requires CS101" },
+        new CourseModel { CourseCode = "CS103", Title = "Computer Fundamentals", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CS104", Title = "Discrete Mathematics", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CS201", Title = "Data Structures", Credits = 3, Dept = "Computer Science", PrereqStatus = "Requires CS101" },
+        new CourseModel { CourseCode = "CS202", Title = "Database Systems", Credits = 3, Dept = "Computer Science", PrereqStatus = "Requires CS101" },
+        new CourseModel { CourseCode = "CS301", Title = "Operating Systems", Credits = 3, Dept = "Computer Science", PrereqStatus = "Requires CS201" },
+        new CourseModel { CourseCode = "CS302", Title = "Computer Networks", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+
+        // College of Computing & Information Technology - Information Systems
+        new CourseModel { CourseCode = "IS101", Title = "Business Information Systems", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "IS102", Title = "Database Management", Credits = 3, Dept = "Information Systems", PrereqStatus = "Requires IS101" },
+        new CourseModel { CourseCode = "IS201", Title = "Systems Analysis and Design", Credits = 3, Dept = "Information Systems", PrereqStatus = "Requires IS102" },
+        new CourseModel { CourseCode = "IS202", Title = "E-Commerce", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "IS301", Title = "IT Project Management", Credits = 3, Dept = "Information Systems", PrereqStatus = "Requires IS201" },
+        new CourseModel { CourseCode = "IS302", Title = "Information Security", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+
+        // College of Computing & Information Technology - Software Engineering
+        new CourseModel { CourseCode = "SE101", Title = "Software Engineering Fundamentals", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "SE102", Title = "Object-Oriented Programming", Credits = 3, Dept = "Software Engineering", PrereqStatus = "Requires SE101" },
+        new CourseModel { CourseCode = "SE201", Title = "Software Design Patterns", Credits = 3, Dept = "Software Engineering", PrereqStatus = "Requires SE102" },
+        new CourseModel { CourseCode = "SE202", Title = "Software Testing", Credits = 3, Dept = "Software Engineering", PrereqStatus = "Requires SE101" },
+        new CourseModel { CourseCode = "SE301", Title = "Software Project Management", Credits = 3, Dept = "Software Engineering", PrereqStatus = "Requires SE201" },
+        new CourseModel { CourseCode = "SE302", Title = "Software Quality Assurance", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+
+        // College of Business Administration - Business Administration
+        new CourseModel { CourseCode = "BA101", Title = "Principles of Management", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "BA102", Title = "Business Mathematics", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "BA201", Title = "Marketing Management", Credits = 3, Dept = "Business Administration", PrereqStatus = "Requires BA101" },
+        new CourseModel { CourseCode = "BA202", Title = "Financial Management", Credits = 3, Dept = "Business Administration", PrereqStatus = "Requires BA102" },
+        new CourseModel { CourseCode = "BA301", Title = "Strategic Management", Credits = 3, Dept = "Business Administration", PrereqStatus = "Requires BA201,BA202" },
+        new CourseModel { CourseCode = "BA302", Title = "Operations Management", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+
+        // College of Business Administration - International Business
+        new CourseModel { CourseCode = "IB101", Title = "International Business Environment", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "IB102", Title = "Cross-Cultural Management", Credits = 3, Dept = "International Business", PrereqStatus = "Requires IB101" },
+        new CourseModel { CourseCode = "IB201", Title = "Global Marketing", Credits = 3, Dept = "International Business", PrereqStatus = "Requires IB101" },
+        new CourseModel { CourseCode = "IB202", Title = "International Finance", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "IB301", Title = "International Trade", Credits = 3, Dept = "International Business", PrereqStatus = "Requires IB201,IB202" },
+        new CourseModel { CourseCode = "IB302", Title = "Global Supply Chain", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+
+        // Additional courses for more registration options
+        // Faculty of Engineering - Mechanical Engineering (Additional)
+        new CourseModel { CourseCode = "ME401", Title = "Advanced Thermodynamics", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "ME402", Title = "Robotics and Automation", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "ME403", Title = "Engineering Economics", Credits = 2, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+
+        // Faculty of Engineering - Electrical Engineering (Additional)
+        new CourseModel { CourseCode = "EE401", Title = "Power Electronics", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 7 },
+        new CourseModel { CourseCode = "EE402", Title = "Renewable Energy Systems", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 8 },
+        new CourseModel { CourseCode = "EE403", Title = "Digital Signal Processing", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 8 },
+
+        // Faculty of Engineering - Civil Engineering (Additional)
+        new CourseModel { CourseCode = "CE401", Title = "Geotechnical Engineering", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CE402", Title = "Environmental Engineering", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CE403", Title = "Transportation Engineering", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK" },
+
+        // Faculty of Engineering - Chemical Engineering (Additional)
+        new CourseModel { CourseCode = "ChE401", Title = "Petroleum Engineering", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "ChE402", Title = "Environmental Chemistry", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "ChE403", Title = "Biotechnology", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+
+        // Faculty of Engineering - Marine Engineering (Additional)
+        new CourseModel { CourseCode = "MarE401", Title = "Offshore Engineering", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "MarE402", Title = "Port Engineering", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "MarE403", Title = "Marine Environmental Science", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+
+        // College of Computing & Information Technology - Computer Science (Additional)
+        new CourseModel { CourseCode = "CS401", Title = "Artificial Intelligence", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CS402", Title = "Machine Learning", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CS403", Title = "Cybersecurity", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CS404", Title = "Web Development", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "CS405", Title = "Mobile App Development", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+
+        // College of Computing & Information Technology - Information Systems (Additional)
+        new CourseModel { CourseCode = "IS401", Title = "Enterprise Resource Planning", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "IS402", Title = "Business Intelligence", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "IS403", Title = "Cloud Computing", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "IS404", Title = "Digital Marketing", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+
+        // College of Computing & Information Technology - Software Engineering (Additional)
+        new CourseModel { CourseCode = "SE401", Title = "Software Architecture", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "SE402", Title = "DevOps and Deployment", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "SE403", Title = "Agile Development", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "SE404", Title = "Mobile Software Development", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+
+        // College of Business Administration - Business Administration (Additional)
+        new CourseModel { CourseCode = "BA401", Title = "Entrepreneurship", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "BA402", Title = "International Management", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "BA403", Title = "Business Analytics", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+        new CourseModel { CourseCode = "BA404", Title = "Leadership and Team Management", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+
+            // College of Business Administration - International Business (Additional)
+            new CourseModel { CourseCode = "IB401", Title = "Global Strategy", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IB402", Title = "International Law", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IB403", Title = "Global Economics", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IB404", Title = "International Negotiations", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+
+            // Additional Basic Courses (No Prerequisites) - Faculty of Engineering
+            // Mechanical Engineering Basic Courses
+            new CourseModel { CourseCode = "ME104", Title = "Engineering Mathematics", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ME105", Title = "Engineering Physics", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ME106", Title = "Engineering Chemistry", Credits = 3, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ME107", Title = "Technical Communication", Credits = 2, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ME108", Title = "Engineering Ethics", Credits = 2, Dept = "Mechanical Engineering", PrereqStatus = "OK" },
+
+            // Electrical Engineering Basic Courses
+            new CourseModel { CourseCode = "EE104", Title = "Engineering Mathematics", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 1 },
+            new CourseModel { CourseCode = "EE105", Title = "Engineering Physics", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 1 },
+            new CourseModel { CourseCode = "EE106", Title = "Engineering Chemistry", Credits = 3, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 2 },
+            new CourseModel { CourseCode = "EE107", Title = "Technical Communication", Credits = 2, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 2 },
+            new CourseModel { CourseCode = "EE108", Title = "Engineering Ethics", Credits = 2, Dept = "Electrical Engineering", PrereqStatus = "OK", Semester = 2 },
+
+            // Civil Engineering Basic Courses
+            new CourseModel { CourseCode = "CE104", Title = "Engineering Mathematics", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CE105", Title = "Engineering Physics", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CE106", Title = "Engineering Chemistry", Credits = 3, Dept = "Civil Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CE107", Title = "Technical Communication", Credits = 2, Dept = "Civil Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CE108", Title = "Engineering Ethics", Credits = 2, Dept = "Civil Engineering", PrereqStatus = "OK" },
+
+            // Chemical Engineering Basic Courses
+            new CourseModel { CourseCode = "ChE104", Title = "Engineering Mathematics", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ChE105", Title = "Engineering Physics", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ChE106", Title = "Engineering Chemistry", Credits = 3, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ChE107", Title = "Technical Communication", Credits = 2, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "ChE108", Title = "Engineering Ethics", Credits = 2, Dept = "Chemical Engineering", PrereqStatus = "OK" },
+
+            // Marine Engineering Basic Courses
+            new CourseModel { CourseCode = "MarE104", Title = "Marine Mathematics", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "MarE105", Title = "Marine Physics", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "MarE106", Title = "Marine Chemistry", Credits = 3, Dept = "Marine Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "MarE107", Title = "Technical Communication", Credits = 2, Dept = "Marine Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "MarE108", Title = "Marine Ethics", Credits = 2, Dept = "Marine Engineering", PrereqStatus = "OK" },
+
+            // Additional Basic Courses (No Prerequisites) - College of Computing & Information Technology
+            // Computer Science Basic Courses
+            new CourseModel { CourseCode = "CS105", Title = "Computer Mathematics", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CS106", Title = "Computer Physics", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CS107", Title = "Technical Communication", Credits = 2, Dept = "Computer Science", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CS108", Title = "Professional Ethics", Credits = 2, Dept = "Computer Science", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "CS109", Title = "Introduction to Algorithms", Credits = 3, Dept = "Computer Science", PrereqStatus = "OK" },
+
+            // Information Systems Basic Courses
+            new CourseModel { CourseCode = "IS105", Title = "Business Mathematics", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IS106", Title = "Business Communication", Credits = 2, Dept = "Information Systems", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IS107", Title = "Professional Ethics", Credits = 2, Dept = "Information Systems", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IS108", Title = "Introduction to Business", Credits = 3, Dept = "Information Systems", PrereqStatus = "OK" },
+
+            // Software Engineering Basic Courses
+            new CourseModel { CourseCode = "SE105", Title = "Software Mathematics", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "SE106", Title = "Software Physics", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "SE107", Title = "Technical Communication", Credits = 2, Dept = "Software Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "SE108", Title = "Professional Ethics", Credits = 2, Dept = "Software Engineering", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "SE109", Title = "Introduction to Software", Credits = 3, Dept = "Software Engineering", PrereqStatus = "OK" },
+
+            // Additional Basic Courses (No Prerequisites) - College of Business Administration
+            // Business Administration Basic Courses
+            new CourseModel { CourseCode = "BA105", Title = "Business Mathematics", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "BA106", Title = "Business Communication", Credits = 2, Dept = "Business Administration", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "BA107", Title = "Business Ethics", Credits = 2, Dept = "Business Administration", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "BA108", Title = "Introduction to Economics", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "BA109", Title = "Introduction to Accounting", Credits = 3, Dept = "Business Administration", PrereqStatus = "OK" },
+
+            // International Business Basic Courses
+            new CourseModel { CourseCode = "IB105", Title = "International Mathematics", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IB106", Title = "International Communication", Credits = 2, Dept = "International Business", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IB107", Title = "International Ethics", Credits = 2, Dept = "International Business", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IB108", Title = "Introduction to International Trade", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+            new CourseModel { CourseCode = "IB109", Title = "Cultural Studies", Credits = 3, Dept = "International Business", PrereqStatus = "OK" },
+
+            // Note: Cross-departmental courses removed to enforce strict department restrictions
+    };
+    
+    private List<EnrollmentViewModel> currentSchedule = new List<EnrollmentViewModel>();
+    private List<TimetableGrid.ScheduleItem> scheduleDisplayData = new List<TimetableGrid.ScheduleItem>();
+
+
+    private void SetMaxCreditsBasedOnGPA(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 2)
+        {
+            MaxCredits = 18; // Default full load
+            return;
+        }
+
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        // Students with GPA < 2.0 get half load (15 hours max)
+        switch (firstTwoDigits)
+        {
+            case "77": // Half Load Students - GPA 1.85 (Half Load)
+            case "66": // Half Load Students - GPA 1.75 (Half Load)
+                MaxCredits = 15; // Half load for GPA < 2.0
+                break;
+                
+            default: // All other students get full load
+                MaxCredits = 18; // Full load for GPA >= 2.0
+                break;
+        }
+    }
+
+    private string StudentCollege = "";
+
+    private void SetStudentDepartment(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 6)
+        {
+            StudentDept = "Computer Science"; // Default department
+            StudentCollege = "College of Computing & Information Technology";
+            return;
+        }
+
+        // Map registration numbers to departments and colleges based on our database
+        switch (registrationNumber)
+        {
+            // Faculty of Engineering - Mechanical Engineering
+            case "2500123":
+            case "2200133": // Suspended
+                StudentDept = "Mechanical Engineering";
+                StudentCollege = "Faculty of Engineering";
+                break;
+                
+            // Faculty of Engineering - Electrical Engineering
+            case "2100124":
+                StudentDept = "Electrical Engineering";
+                StudentCollege = "Faculty of Engineering";
+                break;
+                
+            // Faculty of Engineering - Civil Engineering
+            case "2200125":
+                StudentDept = "Civil Engineering";
+                StudentCollege = "Faculty of Engineering";
+                break;
+                
+            // Faculty of Engineering - Chemical Engineering
+            case "2300126":
+                StudentDept = "Chemical Engineering";
+                StudentCollege = "Faculty of Engineering";
+                break;
+                
+            // Faculty of Engineering - Marine Engineering
+            case "2400127":
+                StudentDept = "Marine Engineering";
+                StudentCollege = "Faculty of Engineering";
+                break;
+                
+            // College of Computing & Information Technology - Computer Science
+            case "2100128":
+            case "2300134": // Suspended
+                StudentDept = "Computer Science";
+                StudentCollege = "College of Computing & Information Technology";
+                break;
+                
+            // College of Computing & Information Technology - Information Systems
+            case "2200129":
+                StudentDept = "Information Systems";
+                StudentCollege = "College of Computing & Information Technology";
+                break;
+                
+            // College of Computing & Information Technology - Software Engineering
+            case "2500130":
+            case "2100135": // Withdrawn
+                StudentDept = "Software Engineering";
+                StudentCollege = "College of Computing & Information Technology";
+                break;
+                
+            // College of Business Administration - Business Administration
+            case "2300131":
+                StudentDept = "Business Administration";
+                StudentCollege = "College of Business Administration";
+                break;
+                
+            // College of Business Administration - International Business
+            case "2100132":
+            case "2400136": // Withdrawn
+                StudentDept = "International Business";
+                StudentCollege = "College of Business Administration";
+                break;
+                
+            default: // Default to Computer Science
+                StudentDept = "Computer Science";
+                StudentCollege = "College of Computing & Information Technology";
+                break;
+        }
+    }
+
+    // --- Lifecycle and Initial Load ---
+    protected override async Task OnInitializedAsync()
+    {
+        Console.WriteLine($"=== INITIALIZATION DEBUG ===");
+        
+        // Load language preference
+        try
+        {
+            var lang = await JS.InvokeAsync<string>("localStorage.getItem", "language");
+            isEnglish = lang == "en";
+        }
+        catch { }
+
+        // Load student status
+        try
+        {
+            studentStatus = await JS.InvokeAsync<string>("localStorage.getItem", "studentStatus") ?? "Active";
+            RegistrationNumber = await JS.InvokeAsync<string>("localStorage.getItem", "registrationNumber") ?? "2100124";
+            
+            // Load student data from localStorage (set by Menu page)
+            StudentName = await JS.InvokeAsync<string>("localStorage.getItem", "studentName") ?? "Ahmed Mohamed Al-Attar";
+            StudentDept = await JS.InvokeAsync<string>("localStorage.getItem", "studentDepartment") ?? "Electrical Engineering";
+            
+            Console.WriteLine($"Registration Number: {RegistrationNumber}");
+            Console.WriteLine($"Student Name: {StudentName}");
+            Console.WriteLine($"Student Department from localStorage: {StudentDept}");
+            
+            // Only set department from registration number if not loaded from localStorage
+            if (string.IsNullOrEmpty(StudentDept) || StudentDept == "Electrical Engineering")
+            {
+                SetStudentDepartment(RegistrationNumber);
+                Console.WriteLine($"Student Department after SetStudentDepartment: {StudentDept}");
+            }
+            
+            // Force UI refresh to show correct student data
+            StateHasChanged();
+            
+            // Set MaxCredits based on student GPA (Half Load for GPA < 2.0)
+            SetMaxCreditsBasedOnGPA(RegistrationNumber);
+            
+            Console.WriteLine($"Student Department: {StudentDept}");
+            Console.WriteLine($"Student College: {StudentCollege}");
+            
+            // Set selectedDepartment to student's department to show only their department courses initially
+            selectedDepartment = StudentDept;
+            
+            Console.WriteLine($"Final selectedDepartment: {selectedDepartment}");
+            
+            // Force UI update to reflect the department filter
+            StateHasChanged();
+        }
+        catch { }
+        
+        // --- MVVM-ish Pattern: Load initial data from service ---
+        await LoadInitialData();
+        
+        Console.WriteLine($"Total courses available: {allCourses.Count}");
+        Console.WriteLine($"Filtered courses count: {FilteredCourses.Count()}");
+        
+        // Force a state change to trigger the FilteredCourses property
+        StateHasChanged();
+        
+        Console.WriteLine($"=== END INITIALIZATION DEBUG ===");
+    }
+
+    private async Task LoadInitialData()
+    {
+        // Start with empty schedule - no default courses
+        currentSchedule = new List<EnrollmentViewModel>();
+        
+        // Load saved capacity data if it exists
+        await LoadSavedCapacityData();
+        
+        // Fix existing registrations by adding missing lab sections
+        await FixExistingRegistrations();
+        
+        UpdateCurrentCredits();
+        UpdateScheduleDisplay();
+        await Task.CompletedTask;
+    }
+
+    private async Task FixExistingRegistrations()
+    {
+        try
+        {
+            // Load existing enrollments from localStorage (student-specific)
+            var enrollmentsKey = $"enrollments_{RegistrationNumber}";
+            var enrollmentsJson = await JS.InvokeAsync<string>("localStorage.getItem", enrollmentsKey);
+            if (!string.IsNullOrEmpty(enrollmentsJson))
+            {
+                var existingEnrollments = System.Text.Json.JsonSerializer.Deserialize<List<EnrollmentViewModel>>(enrollmentsJson) ?? new List<EnrollmentViewModel>();
+                
+                Console.WriteLine($"Found {existingEnrollments.Count} existing enrollments");
+                
+                // Find all unique courses that have lectures but no labs
+                var courseGroups = existingEnrollments.GroupBy(e => e.CourseCode).ToList();
+                var coursesNeedingLabs = new List<EnrollmentViewModel>();
+                
+                foreach (var courseGroup in courseGroups)
+                {
+                    var courseCode = courseGroup.Key;
+                    var courseEnrollments = courseGroup.ToList();
+                    
+                    // Check if this course has a lecture but no lab
+                    var hasLecture = courseEnrollments.Any(e => e.SectionType == "Lecture");
+                    var hasLab = courseEnrollments.Any(e => e.SectionType == "Lab");
+                    
+                    Console.WriteLine($"Course {courseCode}: Has Lecture={hasLecture}, Has Lab={hasLab}");
+                    
+                    if (hasLecture && !hasLab)
+                    {
+                        // Find the lecture to get its details
+                        var lecture = courseEnrollments.First(e => e.SectionType == "Lecture");
+                        coursesNeedingLabs.Add(lecture);
+                        Console.WriteLine($"Course {courseCode} needs a lab section");
+                    }
+                }
+                
+                Console.WriteLine($"Found {coursesNeedingLabs.Count} courses needing lab sections");
+                
+                // Add missing lab sections
+                foreach (var lecture in coursesNeedingLabs)
+                {
+                    try
+                    {
+                        var labSectionId = lecture.SectionId + 100;
+                        var labSchedule = GetLabSchedule(lecture.Schedule);
+                        var labInstructor = GetLabInstructorForGroup(lecture.Group);
+                        
+                        Console.WriteLine($"Fixing missing lab for {lecture.CourseCode}: Lab ID {labSectionId}, Schedule: {labSchedule}");
+                        
+                        var labSection = new EnrollmentViewModel
+                        {
+                            EnrollmentId = new Random().Next(),
+                            CourseCode = lecture.CourseCode,
+                            SectionId = labSectionId,
+                            Title = lecture.Title + " (Lab)",
+                            Credits = 0,
+                            Schedule = labSchedule,
+                            Instructor = labInstructor,
+                            SectionType = "Lab",
+                            Group = lecture.Group
+                        };
+                        
+                        existingEnrollments.Add(labSection);
+                        
+                        // Update lab section capacity
+                        await UpdateSectionCapacity(labSectionId, -1);
+                        
+                        Console.WriteLine($"Successfully added missing lab section for {lecture.CourseCode}: {labSchedule}");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"Error adding missing lab section for {lecture.CourseCode}: {ex.Message}");
+                    }
+                }
+                
+                // Save updated enrollments back to localStorage (student-specific)
+                if (coursesNeedingLabs.Any())
+                {
+                    var updatedJson = System.Text.Json.JsonSerializer.Serialize(existingEnrollments);
+                    await JS.InvokeVoidAsync("localStorage.setItem", enrollmentsKey, updatedJson);
+                    
+                    // Update current schedule
+                    currentSchedule = existingEnrollments;
+                    
+                    // Also fix the schedule display data for printing
+                    await FixScheduleDisplayData();
+                    
+                    // Force UI refresh
+                    StateHasChanged();
+                    
+                    Console.WriteLine($"Fixed {coursesNeedingLabs.Count} courses by adding missing lab sections");
+                }
+                else
+                {
+                    Console.WriteLine("No courses need lab sections - all courses already have labs");
+                }
+            }
+            else
+            {
+                Console.WriteLine("No existing enrollments found in localStorage");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fixing existing registrations: {ex.Message}");
+        }
+    }
+
+    private async Task FixScheduleDisplayData()
+    {
+        try
+        {
+            // Update the schedule display data to include the new lab sections
+            UpdateScheduleDisplay();
+            
+            // Save the updated schedule display data for printing (student-specific)
+            var scheduleJson = System.Text.Json.JsonSerializer.Serialize(scheduleDisplayData);
+            await JS.InvokeVoidAsync("localStorage.setItem", $"printScheduleData_{RegistrationNumber}", scheduleJson);
+            
+            Console.WriteLine("Updated schedule display data with new lab sections");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error fixing schedule display data: {ex.Message}");
+        }
+    }
+
+    private async Task LoadSavedCapacityData()
+    {
+        try
+        {
+            // First try to load from the main capacity storage
+            var capacityJson = await JS.InvokeAsync<string>("localStorage.getItem", "sectionCapacities");
+            if (string.IsNullOrEmpty(capacityJson))
+            {
+                // If not found, try to load from saved capacity storage
+                capacityJson = await JS.InvokeAsync<string>("localStorage.getItem", "savedSectionCapacities");
+                if (!string.IsNullOrEmpty(capacityJson))
+                {
+                    // Restore the saved capacity data to the main storage
+                    await JS.InvokeVoidAsync("localStorage.setItem", "sectionCapacities", capacityJson);
+                }
+                else
+                {
+                    // Initialize with default capacities for all sections
+                    var defaultCapacities = new Dictionary<int, int>();
+                    
+                    // Initialize capacities for all possible section IDs (1-200 to be safe)
+                    for (int i = 1; i <= 200; i++)
+                    {
+                        // All sections get 25 capacity maximum
+                        defaultCapacities[i] = 25;
+                    }
+                    
+                    var json = System.Text.Json.JsonSerializer.Serialize(defaultCapacities);
+                    await JS.InvokeVoidAsync("localStorage.setItem", "sectionCapacities", json);
+                    Console.WriteLine($"Initialized default section capacities for {defaultCapacities.Count} sections");
+                }
+            }
+            else
+            {
+                // Load existing capacity data and ensure all sections are present
+                var existingCapacities = System.Text.Json.JsonSerializer.Deserialize<Dictionary<int, int>>(capacityJson) ?? new Dictionary<int, int>();
+                
+                // Add any missing sections with default capacities
+                bool updated = false;
+                for (int i = 1; i <= 200; i++)
+                {
+                    if (!existingCapacities.ContainsKey(i))
+                    {
+                        existingCapacities[i] = 25; // All sections get 25 capacity
+                        updated = true;
+                    }
+                }
+                
+                if (updated)
+                {
+                    var updatedJson = System.Text.Json.JsonSerializer.Serialize(existingCapacities);
+                    await JS.InvokeVoidAsync("localStorage.setItem", "sectionCapacities", updatedJson);
+                    Console.WriteLine("Updated section capacities with missing sections");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading saved capacity data: {ex.Message}");
+        }
+    }
+
+
+    // --- Computed Properties ---
+    private IEnumerable<string> GetDepartmentsInCollege()
+    {
+        // Return ALL departments for the filter dropdown
+        return new[] { 
+            "Mechanical Engineering", "Electrical Engineering", "Civil Engineering", "Chemical Engineering", "Marine Engineering",
+            "Computer Science", "Software Engineering", "Information Systems",
+            "Business Administration", "International Business"
+        };
+    }
+
+    private IEnumerable<CourseModel> FilteredCourses 
+    {
+        get
+        {
+            // Get current student's semester
+            var currentStudentSemester = GetCurrentStudentSemester();
+            
+            // Show courses that are appropriate for the student's current semester
+            var filtered = allCourses.Where(c => {
+                var matchesDepartmentFilter = string.IsNullOrEmpty(selectedDepartment) || c.Dept == selectedDepartment;
+                var matchesSearch = string.IsNullOrEmpty(searchTerm) || c.Title.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) || c.CourseCode.Contains(searchTerm, StringComparison.OrdinalIgnoreCase);
+                
+                // Allow courses from current semester and previous semesters (prerequisites)
+                // Don't filter out any courses based on semester - let sorting handle priority
+                var isAppropriateForSemester = true;
+                
+                return matchesDepartmentFilter && matchesSearch && isAppropriateForSemester;
+            }).ToList();
+            
+            // Update prerequisite status for each course
+            foreach (var course in filtered)
+            {
+                course.PrereqStatus = CheckPrerequisiteLogic(course);
+            }
+            
+            // Sort courses to prioritize current semester (90% should be current semester)
+            return filtered.OrderBy(c => {
+                // Priority 1: Current semester courses (90% of the list)
+                if (c.Semester == currentStudentSemester) return 0;
+                // Priority 2: Previous semester courses (prerequisites) - 10% of the list
+                if (c.Semester < currentStudentSemester) return 1;
+                // Priority 3: Future semester courses (should not appear for current semester students)
+                return 2;
+            }).ThenBy(c => c.Semester).ThenBy(c => c.CourseCode);
+        }
+    }
+
+    private int GetCurrentStudentSemester()
+    {
+        // Calculate current student's semester based on registration number
+        if (string.IsNullOrEmpty(RegistrationNumber) || RegistrationNumber.Length < 2)
+            return 1;
+
+        var firstTwoDigits = RegistrationNumber.Substring(0, 2);
+        
+        if (int.TryParse(firstTwoDigits, out int yearPrefix))
+        {
+            int startingYear = 2000 + yearPrefix;
+            int currentYear = 2025; // Consistent with CalculateSemester method
+            int yearsInCollege = currentYear - startingYear;
+            
+            // Calculate current semester (Fall 2024)
+            int currentSemester = (yearsInCollege * 2) + 1; // +1 for current Fall semester
+            
+            // Cap based on college type
+            string college = GetCollegeByRegistration(RegistrationNumber);
+            int maxSemesters = college == "Faculty of Engineering" ? 10 : 8;
+            
+            if (currentSemester > maxSemesters)
+                currentSemester = maxSemesters;
+            
+            return currentSemester;
+        }
+        
+        return 1; // Default to semester 1
+    }
+
+    private string CheckPrerequisiteLogic(CourseModel course)
+    {
+        // Return the original prerequisite status without illogical check
+        return course.PrereqStatus;
+    }
+
+    private void UpdateCurrentCredits()
+    {
+        CurrentCredits = currentSchedule.Sum(e => e.Credits);
+    }
+
+    private void OnDepartmentChanged()
+    {
+        StateHasChanged();
+    }
+    
+    private void UpdateScheduleDisplay()
+    {
+        Console.WriteLine($"UpdateScheduleDisplay called with {currentSchedule.Count} items");
+        scheduleDisplayData = new List<TimetableGrid.ScheduleItem>();
+        var temp = new List<(string day, TimeSpan start, TimeSpan end)>();
+        
+        // Only show sections in the timetable, not the main course entries
+        var sectionsOnly = currentSchedule.Where(e => e.SectionType != "Course").ToList();
+        
+        foreach (var enroll in sectionsOnly)
+        {
+            Console.WriteLine($"Processing: {enroll.CourseCode} - {enroll.Schedule}");
+            var (day, start, end, timeText) = ParseScheduleToRange(enroll.Schedule);
+            Console.WriteLine($"Parsed: Day={day}, Start={start}, End={end}, TimeText={timeText}");
+            var conflict = temp.Any(t => t.day == day && RangesOverlap(t.start, t.end, start, end));
+            temp.Add((day, start, end));
+
+            // Extract hall information from schedule
+            var hall = ExtractHallFromSchedule(enroll.Schedule);
+            
+            var scheduleItem = new TimetableGrid.ScheduleItem
+            {
+                CourseCode = enroll.CourseCode,
+                Title = enroll.Title,
+                Day = day,
+                TimeSlot = timeText,
+                Instructor = enroll.Instructor ?? string.Empty,
+                Hall = hall,
+                IsConflict = conflict
+            };
+            scheduleDisplayData.Add(scheduleItem);
+            Console.WriteLine($"Added to schedule: {scheduleItem.CourseCode} at {scheduleItem.Day} {scheduleItem.TimeSlot}");
+        }
+        Console.WriteLine($"Final schedule display data count: {scheduleDisplayData.Count}");
+        
+        // Force UI refresh to show updated schedule
+        StateHasChanged();
+    }
+
+    private (string day, string time) ParseSchedule(string schedule)
+    {
+        try
+        {
+            var parts = schedule.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var day = parts[0];
+            // Extract time part (skip day, take next 3 parts: time1, -, time2)
+            if (parts.Length >= 4)
+            {
+                var time = $"{parts[1]} {parts[2]} {parts[3]}"; // e.g., "08:00 - 09:30"
+                return (day, time);
+            }
+            return (day, "10:00 - 11:30");
+        }
+        catch
+        {
+            return ("Sunday", "10:00 - 11:30");
+        }
+    }
+
+    private bool DetectConflict(string day, string timeRange)
+    {
+        // Back-compat simple exact-match (unused after range parsing)
+        return scheduleDisplayData.Any(s => s.Day == day && s.TimeSlot == timeRange);
+    }
+
+    private (string day, TimeSpan start, TimeSpan end, string formatted) ParseScheduleToRange(string schedule)
+    {
+        var (day, timeText) = ParseSchedule(schedule);
+        var parts = timeText.Split('-', StringSplitOptions.TrimEntries);
+        TimeSpan start = TimeSpan.Zero;
+        TimeSpan end = TimeSpan.Zero;
+        if (parts.Length == 2)
+        {
+            TimeSpan.TryParse(parts[0], out start);
+            TimeSpan.TryParse(parts[1], out end);
+        }
+        return (day, start, end, $"{start:hh\\:mm} - {end:hh\\:mm}");
+    }
+
+    private bool RangesOverlap(TimeSpan aStart, TimeSpan aEnd, TimeSpan bStart, TimeSpan bEnd)
+    {
+        return aStart < bEnd && bStart < aEnd;
+    }
+
+    private string GetLabSchedule(string lectureSchedule)
+    {
+        try
+        {
+            // Convert lecture schedule to lab schedule with systematic conflict avoidance
+            var (day, timeText) = ParseSchedule(lectureSchedule);
+            var parts = timeText.Split('-', StringSplitOptions.TrimEntries);
+            
+            if (parts.Length == 2 && TimeSpan.TryParse(parts[0], out var start) && TimeSpan.TryParse(parts[1], out var end))
+            {
+                // Get existing schedule to avoid conflicts
+                var existingSchedules = currentSchedule.Where(e => e.SectionType != "Course").ToList();
+                
+                // Systematic lab scheduling to avoid conflicts
+                var labTimes = new[]
+                {
+                    (TimeSpan.FromHours(8), TimeSpan.FromHours(9.5)),   // 8:00 - 9:30 AM
+                    (TimeSpan.FromHours(10), TimeSpan.FromHours(11.5)), // 10:00 - 11:30 AM
+                    (TimeSpan.FromHours(12), TimeSpan.FromHours(13.5)), // 12:00 - 1:30 PM
+                    (TimeSpan.FromHours(14), TimeSpan.FromHours(15.5)), // 2:00 - 3:30 PM
+                    (TimeSpan.FromHours(16), TimeSpan.FromHours(17.5))  // 4:00 - 5:30 PM
+                };
+                
+                // Find the first available time slot
+                foreach (var (labStart, labEnd) in labTimes)
+                {
+                    var hasConflict = existingSchedules.Any(existing => 
+                    {
+                        var (eday, estart, eend, _) = ParseScheduleToRange(existing.Schedule);
+                        return eday == day && RangesOverlap(estart, eend, labStart, labEnd);
+                    });
+                    
+                    if (!hasConflict)
+                    {
+                        // Extract hall number from lecture schedule and convert to lab
+                        var hallMatch = System.Text.RegularExpressions.Regex.Match(lectureSchedule, @"Hall (\d+)");
+                        var hallNumber = hallMatch.Success ? hallMatch.Groups[1].Value : "1";
+                        var conflictFreeLabSchedule = $"{day} {labStart:hh\\:mm} - {labEnd:hh\\:mm} Lab {hallNumber}";
+                        
+                        Console.WriteLine($"Generated conflict-free lab schedule: {conflictFreeLabSchedule}");
+                        return conflictFreeLabSchedule;
+                    }
+                }
+                
+                // If all times conflict, use a different day
+                var days = new[] { "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday" };
+                var currentDayIndex = Array.IndexOf(days, day);
+                var nextDay = days[(currentDayIndex + 1) % days.Length];
+                
+                var alternativeLabSchedule = $"{nextDay} 10:00 - 11:30 Lab 1";
+                Console.WriteLine($"Using alternative day for lab: {alternativeLabSchedule}");
+                return alternativeLabSchedule;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error generating lab schedule for {lectureSchedule}: {ex.Message}");
+        }
+        
+        // Fallback: return a default lab schedule
+        var (fallbackDay, _) = ParseSchedule(lectureSchedule);
+        return $"{fallbackDay} 10:00 - 11:30 Lab 1";
+    }
+
+    private string ExtractHallFromSchedule(string schedule)
+    {
+        // Extract hall information from schedule string
+        var hallMatch = System.Text.RegularExpressions.Regex.Match(schedule, @"(Hall|Lab) (\d+)");
+        return hallMatch.Success ? $"{hallMatch.Groups[1].Value} {hallMatch.Groups[2].Value}" : "Hall 1";
+    }
+
+    private string GetLabInstructorForGroup(string group)
+    {
+        // Map each group to its corresponding lab instructor
+        return group switch
+        {
+            "Group A" => "Ms. Lina Hassan",
+            "Group B" => "Mr. Youssef Al-Sayed", 
+            "Group C" => "Ms. Nour Ibrahim",
+            "Group D" => "Mr. Hassan Al-Rashid",
+            "Group E" => "Ms. Aisha Omar",
+            "Group F" => "Mr. Ali Al-Najjar",
+            "Group G" => "Ms. Fatima Al-Mahmoud",
+            "Group H" => "Mr. Khalid Al-Sayed",
+            "Group I" => "Ms. Sarah Al-Hassan",
+            "Group J" => "Mr. Omar Al-Rashid",
+            "Group K" => "Ms. Nour Al-Zahra",
+            _ => "Ms. Lina Hassan" // Default fallback
+        };
+    }
+
+
+    // --- UI and Action Handlers ---
+    private void ToggleSections(string courseCode)
+    {
+        expandedCourseCode = expandedCourseCode == courseCode ? "" : courseCode;
+        StateHasChanged();
+    }
+
+    private async Task RegisterSection(string courseCode, int sectionId, int credits, string schedule, string instructor, string sectionType, string group)
+    {
+        // This method calls ClientEnrollmentService.RegisterAsync (MVVM-ish)
+        
+        // Mock logic to update UI state
+        if (CurrentCredits + credits > MaxCredits)
+        {
+            if (MaxCredits == 15)
+            {
+                ShowToast("Error: Credit limit exceeded. You are on half load (max 15 hours) due to low GPA.", "danger");
+            }
+            else
+            {
+                ShowToast("Error: Credit limit exceeded.", "danger");
+            }
+            return;
+        }
+
+        // Prevent duplicate course
+        if (currentSchedule.Any(e => e.CourseCode == courseCode))
+        {
+            ShowToast("Error: Already registered for this course.", "danger");
+            return;
+        }
+
+        // DEPARTMENT REGISTRATION RESTRICTION
+        var selected = allCourses.First(c => c.CourseCode == courseCode);
+        
+        Console.WriteLine($"=== REGISTRATION DEPARTMENT CHECK ===");
+        Console.WriteLine($"Student: {StudentDept} in {StudentCollege}");
+        Console.WriteLine($"Trying to register: {courseCode} from {selected.Dept}");
+        
+        // ALLOW REGISTRATION: Allow registration for courses from student's own department
+        if (selected.Dept != StudentDept)
+        {
+            Console.WriteLine($"🚫 REGISTRATION BLOCKED: {courseCode} from {selected.Dept} (not student's department)");
+            ShowToast($"🚫 REGISTRATION DENIED: You can only register for courses from your own department ({StudentDept}). This course ({courseCode}) is from {selected.Dept} department. You can view it but cannot register.", "danger");
+            return;
+        }
+        
+        Console.WriteLine($"✅ REGISTRATION APPROVED: {courseCode} from {selected.Dept} is student's department");
+        
+        // Check prerequisites
+        if (selected.PrereqStatus != "OK")
+        {
+            ShowToast("Error: Prerequisites not satisfied.", "danger");
+             return;
+        }
+
+        // Prevent time and hall conflict
+        var (day, start, end, _) = ParseScheduleToRange(schedule);
+        var hall = ExtractHallFromSchedule(schedule);
+        
+        foreach (var existing in currentSchedule.Where(e => e.SectionType != "Course"))
+        {
+            var (eday, estart, eend, _) = ParseScheduleToRange(existing.Schedule);
+            var existingHall = ExtractHallFromSchedule(existing.Schedule);
+            
+            // Check time conflict
+            if (eday == day && RangesOverlap(estart, eend, start, end))
+            {
+                ShowToast($"Error: Time conflict with {existing.CourseCode} at {existing.Schedule}.", "danger");
+                return;
+            }
+            
+            // Check hall conflict
+            if (eday == day && hall == existingHall && RangesOverlap(estart, eend, start, end))
+            {
+                ShowToast($"Error: Hall conflict - {hall} is occupied by {existing.CourseCode} at this time.", "danger");
+                return;
+            }
+        }
+
+        // --- Mock Successful Registration ---
+        var course = selected;
+        
+        // Update section capacity (decrease remaining capacity)
+        await UpdateSectionCapacity(sectionId, -1);
+        
+        // Refresh course rows to show updated capacity
+        RefreshCourseRows();
+        
+        // Register the selected section (Lecture or Lab) - sections don't have separate credits
+        // Only the main course has credits, sections are just time slots
+        currentSchedule.Add(new EnrollmentViewModel { 
+            EnrollmentId = new Random().Next(), 
+            CourseCode = course.CourseCode, 
+            SectionId = sectionId, 
+            Title = course.Title, 
+            Credits = 0, // Sections don't have credits - only the main course has credits
+            Schedule = schedule, 
+            Instructor = instructor,
+            SectionType = sectionType,
+            Group = group,
+            Semester = course.Semester
+        });
+        
+        // ENHANCED LAB AUTO-ENROLLMENT
+        if (sectionType == "Lecture")
+        {
+            try
+            {
+                // Generate unique lab section ID
+                var labSectionId = sectionId + 100;
+                
+                // Generate conflict-free lab schedule
+                var labSchedule = GetLabSchedule(schedule);
+                
+                // Get appropriate lab instructor
+                var labInstructor = GetLabInstructorForGroup(group);
+                
+                // Check for existing lab to avoid duplicates
+                var existingLab = currentSchedule.FirstOrDefault(e => 
+                    e.CourseCode == course.CourseCode && 
+                    e.SectionType == "Lab" && 
+                    e.SectionId == labSectionId);
+                
+                if (existingLab == null)
+                {
+                    // Update capacity first
+                    await UpdateSectionCapacity(labSectionId, -1);
+                    
+                    // Add lab to schedule
+                    currentSchedule.Add(new EnrollmentViewModel { 
+                        EnrollmentId = new Random().Next(), 
+                        CourseCode = course.CourseCode, 
+                        SectionId = labSectionId, 
+                        Title = course.Title + " (Lab)", 
+                        Credits = 0,
+                        Schedule = labSchedule, 
+                        Instructor = labInstructor,
+                        SectionType = "Lab",
+                        Group = group,
+                        Semester = course.Semester
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error adding lab: {ex.Message}");
+            }
+        }
+        
+        // Add the course credits only once (not for each section)
+        // Check if this course is already registered to avoid duplicate credits
+        if (!currentSchedule.Any(e => e.CourseCode == courseCode && e.Credits > 0))
+        {
+            // Add the main course with its credits
+            currentSchedule.Add(new EnrollmentViewModel { 
+                EnrollmentId = new Random().Next(), 
+                CourseCode = course.CourseCode, 
+                SectionId = 0, // Main course entry
+                Title = course.Title, 
+                Credits = credits, // Main course credits
+                Schedule = "Course Credits", 
+                Instructor = "N/A",
+                SectionType = "Course",
+                Group = group // Use the actual group from the section
+            });
+        }
+        
+        UpdateCurrentCredits();
+        UpdateScheduleDisplay();
+        expandedCourseCode = ""; 
+        
+        // Force UI refresh to show updated capacity
+        StateHasChanged();
+        
+        // Force refresh of all course rows to show updated capacity
+        await Task.Delay(50); // Small delay to ensure localStorage is updated
+        StateHasChanged();
+        
+        ShowToast("Successfully registered.", "success");
+    }
+
+    private async Task DropSection(int enrollmentId, int credits)
+    {
+        var enrollment = currentSchedule.First(e => e.EnrollmentId == enrollmentId);
+        
+        // If dropping a section, also remove the main course entry if it exists
+        if (enrollment.SectionType != "Course")
+        {
+            // Find and remove the main course entry
+            var mainCourse = currentSchedule.FirstOrDefault(e => e.CourseCode == enrollment.CourseCode && e.SectionType == "Course");
+            if (mainCourse != null)
+            {
+                currentSchedule.Remove(mainCourse);
+            }
+            
+            // Remove all sections for this course
+            var sectionsToRemove = currentSchedule.Where(e => e.CourseCode == enrollment.CourseCode).ToList();
+            foreach (var section in sectionsToRemove)
+            {
+                currentSchedule.Remove(section);
+                // Update section capacity (increase enrolled count - student is dropping)
+                await UpdateSectionCapacity(section.SectionId, 1);
+            }
+        }
+        else
+        {
+            // If dropping the main course, remove all related sections
+            var sectionsToRemove = currentSchedule.Where(e => e.CourseCode == enrollment.CourseCode).ToList();
+            foreach (var section in sectionsToRemove)
+            {
+                currentSchedule.Remove(section);
+                if (section.SectionId > 0) // Only update capacity for actual sections
+                {
+                    await UpdateSectionCapacity(section.SectionId, 1);
+                }
+            }
+        }
+        
+        UpdateCurrentCredits();
+        UpdateScheduleDisplay();
+    }
+
+    private void ConfirmDeleteAll()
+    {
+        showDeleteModal = true;
+    }
+
+    private void CloseDeleteModal()
+    {
+        showDeleteModal = false;
+    }
+
+    private void DeleteAllRegistrations()
+    {
+        currentSchedule.Clear();
+        UpdateCurrentCredits();
+        UpdateScheduleDisplay();
+        showDeleteModal = false;
+        Console.WriteLine("All registrations deleted for the current semester.");
+    }
+
+    private async void ConfirmSubmit()
+    {
+        try
+        {
+            // Save enrollment data (student-specific)
+            var json = System.Text.Json.JsonSerializer.Serialize(currentSchedule);
+            await JS.InvokeVoidAsync("localStorage.setItem", $"enrollments_{RegistrationNumber}", json);
+            await JS.InvokeVoidAsync("localStorage.setItem", $"enrollmentsCredits_{RegistrationNumber}", CurrentCredits.ToString());
+            
+            // Save schedule data for printing (student-specific)
+            var scheduleJson = System.Text.Json.JsonSerializer.Serialize(scheduleDisplayData);
+            await JS.InvokeVoidAsync("localStorage.setItem", $"printScheduleData_{RegistrationNumber}", scheduleJson);
+            
+            // Save student information for printing
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentName", StudentName);
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentDepartment", StudentDept);
+            await JS.InvokeVoidAsync("localStorage.setItem", "currentSemester", isEnglish ? CalculateSemester(RegistrationNumber) : CalculateSemesterArabic(RegistrationNumber));
+            
+            // Also save the current capacity data to ensure it persists
+            var capacityJson = await JS.InvokeAsync<string>("localStorage.getItem", "sectionCapacities");
+            if (!string.IsNullOrEmpty(capacityJson))
+            {
+                await JS.InvokeVoidAsync("localStorage.setItem", "savedSectionCapacities", capacityJson);
+            }
+            
+            ShowToast("Registration saved successfully! You can now print your schedule.", "success");
+            NavigationManager.NavigateTo("/printschedule", forceLoad: true);
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"Save failed: {ex.Message}", "danger");
+        }
+    }
+
+    private async Task UpdateSectionCapacity(int sectionId, int change)
+    {
+        try
+        {
+            // Get current capacity data from localStorage
+            var capacityJson = await JS.InvokeAsync<string>("localStorage.getItem", "sectionCapacities");
+            var capacities = new Dictionary<int, int>();
+            
+            if (!string.IsNullOrEmpty(capacityJson))
+            {
+                capacities = System.Text.Json.JsonSerializer.Deserialize<Dictionary<int, int>>(capacityJson) ?? new Dictionary<int, int>();
+            }
+            
+            // Update the capacity for this section
+            if (capacities.ContainsKey(sectionId))
+            {
+                capacities[sectionId] = Math.Max(0, capacities[sectionId] + change);
+            }
+            else
+            {
+                // Initialize with default capacity minus the change
+                // Default capacity: 25 for all sections
+                var defaultCapacity = 25;
+                capacities[sectionId] = Math.Max(0, defaultCapacity + change);
+                Console.WriteLine($"Initialized new section {sectionId} with capacity {capacities[sectionId]}");
+            }
+            
+            // Save back to localStorage
+            var updatedJson = System.Text.Json.JsonSerializer.Serialize(capacities);
+            await JS.InvokeVoidAsync("localStorage.setItem", "sectionCapacities", updatedJson);
+            
+            // Force refresh of course rows to show updated capacity
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error updating section capacity: {ex.Message}");
+        }
+    }
+
+    private void ShowToast(string message, string type)
+    {
+        toastMessage = message;
+        toastType = type;
+        showToast = true;
+        StateHasChanged();
+        Task.Delay(3000).ContinueWith(_ => { showToast = false; StateHasChanged(); });
+    }
+
+    private void RefreshCourseRows()
+    {
+        StateHasChanged();
+    }
+
+
+    private string CalculateSemester(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 2)
+            return "Semester 1 - Fall 2025";
+
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        if (int.TryParse(firstTwoDigits, out int yearPrefix))
+        {
+            int startingYear = 2000 + yearPrefix;
+            int currentYear = 2025; // Current year is 2024
+            int yearsInCollege = currentYear - startingYear;
+            
+            // Calculate semester (assuming 2 semesters per year)
+            // Fall 2025 is the current semester
+            int totalSemesters = (yearsInCollege * 2) + 1; // +1 for current Fall semester
+            
+            // Cap based on college type (Engineering = 10 semesters, others = 8 semesters)
+            string college = GetCollegeByRegistration(registrationNumber);
+            int maxSemesters = college == "Faculty of Engineering" ? 10 : 8; // Engineering is 5 years
+            
+            if (totalSemesters > maxSemesters)
+                totalSemesters = maxSemesters;
+            
+            string semesterName = "Fall";
+            int academicYear = startingYear + (totalSemesters - 1) / 2;
+            
+            return $"Semester {totalSemesters} - {semesterName} {academicYear}";
+        }
+        
+        return "Semester 1 - Fall 2025";
+    }
+
+    private string GetCollegeByRegistration(string registrationNumber)
+    {
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        // Based on the registration patterns in the database
+        switch (firstTwoDigits)
+        {
+            case "21": case "22": case "23": case "24": case "25": // Graduated students
+                return registrationNumber.EndsWith("137") || registrationNumber.EndsWith("139") || registrationNumber.EndsWith("142") 
+                    ? "Faculty of Engineering" : "College of Computing & Information Technology";
+            case "88": // Suspended students
+                return registrationNumber.EndsWith("133") ? "Faculty of Engineering" : "College of Computing & Information Technology";
+            case "99": // Withdrawn students
+                return registrationNumber.EndsWith("135") ? "College of Computing & Information Technology" : "College of Business Administration";
+            case "20": // Current students
+                return registrationNumber.EndsWith("123") || registrationNumber.EndsWith("124") || registrationNumber.EndsWith("125") || registrationNumber.EndsWith("126") || registrationNumber.EndsWith("127")
+                    ? "Faculty of Engineering" 
+                    : (registrationNumber.EndsWith("128") || registrationNumber.EndsWith("129") || registrationNumber.EndsWith("130")
+                        ? "College of Computing & Information Technology" 
+                        : "College of Business Administration");
+            default:
+                return "College of Computing & Information Technology";
+        }
+    }
+
+    private string CalculateSemesterArabic(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 2)
+            return "الفصل الأول - خريف 2025";
+
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        if (int.TryParse(firstTwoDigits, out int yearPrefix))
+        {
+            int startingYear = 2000 + yearPrefix;
+            int currentYear = 2025; // Current year is 2024
+            int yearsInCollege = currentYear - startingYear;
+            
+            // Calculate semester (assuming 2 semesters per year)
+            // Fall 2025 is the current semester
+            int totalSemesters = (yearsInCollege * 2) + 1; // +1 for current Fall semester
+            
+            // Cap based on college type (Engineering = 10 semesters, others = 8 semesters)
+            string college = GetCollegeByRegistration(registrationNumber);
+            int maxSemesters = college == "Faculty of Engineering" ? 10 : 8; // Engineering is 5 years
+            
+            if (totalSemesters > maxSemesters)
+                totalSemesters = maxSemesters;
+            
+            string semesterName = "خريف";
+            int academicYear = startingYear + (totalSemesters - 1) / 2;
+            
+            return $"الفصل {totalSemesters} - {semesterName} {academicYear}";
+        }
+        
+        return "الفصل الأول - خريف 2025";
+    }
+
+    private string GetSemesterBadgeClass(int semester)
+    {
+        // No color coding - just return a neutral class
+        return "bg-secondary";
+    }
+
+    private int GetCourseSemester(string courseCode)
+    {
+        // Extract the number from course code (e.g., ChE101 -> 101)
+        var numberPart = courseCode.Substring(2); // Remove department prefix (e.g., "ChE")
+        
+        if (int.TryParse(numberPart, out int courseNumber))
+        {
+            // Assign semesters based on course number ranges
+            if (courseNumber >= 101 && courseNumber <= 107)
+                return 1; // First year courses
+            else if (courseNumber >= 108 && courseNumber <= 115)
+                return 2; // First year courses (second semester)
+            else if (courseNumber >= 201 && courseNumber <= 207)
+                return 3; // Second year courses
+            else if (courseNumber >= 208 && courseNumber <= 215)
+                return 4; // Second year courses (second semester)
+            else if (courseNumber >= 301 && courseNumber <= 307)
+                return 5; // Third year courses
+            else if (courseNumber >= 308 && courseNumber <= 315)
+                return 6; // Third year courses (second semester)
+            else if (courseNumber >= 401 && courseNumber <= 407)
+                return 7; // Fourth year courses
+            else if (courseNumber >= 408 && courseNumber <= 415)
+                return 8; // Fourth year courses (second semester)
+            else if (courseNumber >= 501 && courseNumber <= 507)
+                return 9; // Fifth year courses (for Engineering)
+            else if (courseNumber >= 508 && courseNumber <= 515)
+                return 10; // Fifth year courses (second semester)
+        }
+        
+        return 1; // Default to semester 1
+    }
+
+    private async Task SetLanguage(bool english)
+    {
+        isEnglish = english;
+        await JS.InvokeVoidAsync("localStorage.setItem", "language", english ? "en" : "ar");
+        StateHasChanged();
+    }
+}

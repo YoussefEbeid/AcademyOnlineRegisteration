@@ -1,0 +1,614 @@
+﻿@page "/menu"
+@using Online_Registeration.Shared.DTOs
+@using Online_Registeration.Client.Services
+
+<PageTitle>Academic Options</PageTitle>
+
+<div class="container py-4" dir="ltr">
+    <div class="mx-auto">
+
+        <!-- Header and Student Info -->
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center flex-wrap">
+                    <div class="mb-3 mb-sm-0">
+                        <h1 class="h3 mb-1">Academic Options</h1>
+                        <div class="text-success">Welcome, @studentInfo.StudentName</div>
+                    </div>
+                    <div class="text-end">
+                        <div class="small text-muted">Current Semester: <strong>@CalculateSemester(studentInfo.RegistrationNumber)</strong></div>
+                        <div class="small text-muted">Registration Number: <strong>@studentInfo.RegistrationNumber</strong></div>
+                    </div>
+                </div>
+                
+                <!-- Student Information Grid -->
+                <div class="row g-3 mt-3">
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 bg-light rounded">
+                            <div class="small text-muted">College</div>
+                            <div class="fw-bold">@studentInfo.College</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 bg-light rounded">
+                            <div class="small text-muted">Department</div>
+                            <div class="fw-bold">@studentInfo.Department</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 bg-light rounded">
+                            <div class="small text-muted">GPA</div>
+                            <div class="fw-bold">@studentInfo.GPA</div>
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="p-3 bg-light rounded">
+                            <div class="small text-muted">Total Achievement Hours</div>
+                            <div class="fw-bold">@studentInfo.TotalAchievementHours</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Eligibility Status Check (Page 2 Logic) -->
+        @if (!isEligibleForRegistration)
+        {
+            <div class="alert alert-danger border-danger shadow-sm" role="alert">
+                <div class="d-flex align-items-center mb-2">
+                    <i class="fas fa-exclamation-triangle me-2 fs-4"></i>
+                    <strong class="fs-5">Registration Not Available</strong>
+                </div>
+                <div class="ms-4">
+                    @if (studentStatus == "Withdrawn")
+                    {
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-user-times me-2 text-danger"></i>
+                            <span>Your student status is <strong class="text-danger">Withdrawn</strong>. You cannot register for courses.</span>
+                        </div>
+                        <div class="small text-muted">Please contact the academic office for more information.</div>
+                    }
+                    else if (studentStatus == "Suspended")
+                    {
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-user-slash me-2 text-danger"></i>
+                            <span>Your student status is <strong class="text-danger">Suspended</strong>. You cannot register for courses.</span>
+                        </div>
+                        <div class="small text-muted">Please contact the academic office for more information.</div>
+                    }
+                    else if (studentStatus == "Graduated")
+                    {
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-graduation-cap me-2 text-success"></i>
+                            <span>Your student status is <strong class="text-success">Graduated</strong>. You cannot register for courses.</span>
+                        </div>
+                    }
+                    else if (!isWithinEnrollmentPeriod)
+                    {
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-calendar-times me-2 text-warning"></i>
+                            <span class="fw-bold">Registration period is closed</span>
+                        </div>
+                        <div class="row g-2 mt-2">
+                            <div class="col-md-6">
+                                <div class="card border-warning bg-light">
+                                    <div class="card-body p-2">
+                                        <small class="text-muted d-block">Enrollment Period</small>
+                                        <strong class="text-warning">@enrollmentStartDate.ToString("dd/MM/yyyy") - @enrollmentEndDate.ToString("dd/MM/yyyy")</strong>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card border-danger bg-light">
+                                    <div class="card-body p-2">
+                                        <small class="text-muted d-block">Current Date</small>
+                                        <strong class="text-danger">@DateTime.Now.ToString("dd/MM/yyyy")</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        @if (DateTime.Now < enrollmentStartDate)
+                        {
+                            <div class="mt-2 text-info">
+                                <i class="fas fa-info-circle me-1"></i>
+                                <small>Registration will open on <strong>@enrollmentStartDate.ToString("dddd, MMMM dd, yyyy")</strong></small>
+                            </div>
+                        }
+                        else if (DateTime.Now > enrollmentEndDate)
+                        {
+                            <div class="mt-2 text-danger">
+                                <i class="fas fa-times-circle me-1"></i>
+                                <small>Registration closed on <strong>@enrollmentEndDate.ToString("dddd, MMMM dd, yyyy")</strong></small>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="fas fa-question-circle me-2 text-warning"></i>
+                            <span>Admission requirements not verified. Check your academic records.</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+
+        <!-- Menu Options Grid -->
+        <div class="row g-3">
+            @foreach (var option in menuOptions)
+            {
+                <div class="col-12 col-md-6 col-lg-4">
+                    <div class="card h-100 border-0 shadow-sm @(option.IsEnabled && (!option.RequiresRegistrationEligibility || isEligibleForRegistration) ? "" : "opacity-50")" @onclick="() => HandleAction(option.TargetPage, option.RequiresRegistrationEligibility)" style="cursor:@(option.IsEnabled && (!option.RequiresRegistrationEligibility || isEligibleForRegistration) ? "pointer" : "not-allowed");">
+                        <div class="card-body d-flex justify-content-between align-items-center">
+                            <h2 class="h5 mb-0">@option.Title</h2>
+                            <span class="text-primary">
+                                <i class="bi bi-box-arrow-in-right"></i>
+                            </span>
+                        </div>
+                        @if (option.TargetPage == "/registration")
+                        {
+                            <div class="card-footer bg-white border-0">
+                                @if (isEligibleForRegistration)
+                                {
+                                    <div class="d-flex align-items-center text-success">
+                                        <i class="fas fa-check-circle me-2"></i>
+                                        <small class="fw-bold">Available - Click to start registration</small>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex align-items-center text-danger">
+                                        <i class="fas fa-times-circle me-2"></i>
+                                        <small class="fw-bold">
+                                            @if (studentStatus == "Withdrawn" || studentStatus == "Suspended" || studentStatus == "Graduated")
+                                            {
+                                                <span>Not Available - @studentStatus Status</span>
+                                            }
+                                            else if (!isWithinEnrollmentPeriod)
+                                            {
+                                                <span>Not Available - Registration Period Closed</span>
+                                            }
+                                            else
+                                            {
+                                                <span>Not Available</span>
+                                            }
+                                        </small>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (savedCredits > 0)
+        {
+            <div class="alert alert-success mt-4">
+                <h6 class="mb-2">Last Registration Confirmation:</h6>
+                <p class="mb-1">Registered <strong>@savedCredits</strong> credit hours</p>
+                <p class="mb-0 small">Last update: @DateTime.Now.ToString("yyyy-MM-dd HH:mm")</p>
+            </div>
+        }
+
+        <div class="alert alert-info mt-4">
+            <h6 class="mb-2">Instructions before entering the registration page:</h6>
+            <ul class="mb-0 small">
+                <li>Ensure the registration period is open (from @enrollmentStartDate.ToString("dd/MM/yyyy") to @enrollmentEndDate.ToString("dd/MM/yyyy")).</li>
+                <li>Student status must be eligible for registration (not graduated, withdrawn, or suspended).</li>
+                <li>Academic schedule printing is available after completing and confirming registration.</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Inject]
+    public NavigationManager NavigationManager { get; set; }
+
+    [Inject]
+    public IClientEnrollmentService EnrollmentService { get; set; }
+    [Inject]
+    public IJSRuntime JS { get; set; }
+
+    // Mock DTOs (Simplified versions for UI)
+    private class StudentInfo
+    {
+        public string StudentName { get; set; } = "Ahmed Mohamed Al-Attar";
+        public string RegistrationNumber { get; set; } = "2100124";
+        public string Status { get; set; } = "Active"; // Active, Graduated, Suspended
+        public string College { get; set; } = "Faculty of Engineering";
+        public string Department { get; set; } = "Electrical Engineering";
+        public string GPA { get; set; } = "3.75";
+        public string TotalAchievementHours { get; set; } = "128";
+        public string CurrentSemester { get; set; } = "Semester 9 - Fall 2025";
+    }
+
+    private string CalculateSemester(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 2)
+            return "Semester 1 - Fall 2025";
+
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        if (int.TryParse(firstTwoDigits, out int yearPrefix))
+        {
+            int startingYear = 2000 + yearPrefix;
+            int currentYear = 2025; // Current year is 2024
+            int yearsInCollege = currentYear - startingYear;
+            
+            // Calculate semester (assuming 2 semesters per year)
+            // Fall 2025 is the current semester
+            int totalSemesters = (yearsInCollege * 2) + 1; // +1 for current Fall semester
+            
+            // Cap based on college type (Engineering = 10 semesters, others = 8 semesters)
+            string college = GetCollegeByRegistration(registrationNumber);
+            int maxSemesters = college == "Faculty of Engineering" ? 10 : 8; // Engineering is 5 years
+            
+            if (totalSemesters > maxSemesters)
+                totalSemesters = maxSemesters;
+            
+            string semesterName = "Fall";
+            int academicYear = startingYear + (totalSemesters - 1) / 2;
+            
+            return $"Semester {totalSemesters} - {semesterName} {academicYear}";
+        }
+        
+            return "Semester 1 - Fall 2025";
+    }
+
+    private int CalculateTotalAchievementHours(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 2)
+            return 0;
+
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        if (int.TryParse(firstTwoDigits, out int yearPrefix))
+        {
+            int startingYear = 2000 + yearPrefix;
+            int currentYear = 2025;
+            int yearsInCollege = currentYear - startingYear;
+            
+            // Calculate completed semesters (excluding current semester)
+            int completedSemesters = yearsInCollege * 2;
+            
+            // Cap based on college type
+            string college = GetCollegeByRegistration(registrationNumber);
+            int maxSemesters = college == "Faculty of Engineering" ? 10 : 8;
+            
+            if (completedSemesters > maxSemesters)
+                completedSemesters = maxSemesters;
+            
+            // Calculate hours: 15-18 credits per semester (using 16 as average)
+            int hoursPerSemester = 16;
+            return completedSemesters * hoursPerSemester;
+        }
+        
+        return 0;
+    }
+
+    private string GetCollegeByRegistration(string registrationNumber)
+    {
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        // Based on the registration patterns in the database
+        switch (firstTwoDigits)
+        {
+            case "21": case "22": case "23": case "24": case "25": // Graduated students
+                return registrationNumber.EndsWith("137") || registrationNumber.EndsWith("139") || registrationNumber.EndsWith("142") 
+                    ? "Faculty of Engineering" : "College of Computing & Information Technology";
+            case "88": // Suspended students
+                return registrationNumber.EndsWith("133") ? "Faculty of Engineering" : "College of Computing & Information Technology";
+            case "99": // Withdrawn students
+                return registrationNumber.EndsWith("135") ? "College of Computing & Information Technology" : "College of Business Administration";
+            case "20": // Current students
+                return registrationNumber.EndsWith("123") || registrationNumber.EndsWith("124") || registrationNumber.EndsWith("125") || registrationNumber.EndsWith("126") || registrationNumber.EndsWith("127")
+                    ? "Faculty of Engineering" 
+                    : (registrationNumber.EndsWith("128") || registrationNumber.EndsWith("129") || registrationNumber.EndsWith("130")
+                        ? "College of Computing & Information Technology" 
+                        : "College of Business Administration");
+            default:
+                return "College of Computing & Information Technology";
+        }
+    }
+
+    private class MenuOption
+    {
+        public string Title { get; set; } = string.Empty;
+        public string TargetPage { get; set; } = string.Empty;
+        public string IconPath { get; set; } = string.Empty;
+        public bool IsEnabled { get; set; } = true;
+        public bool RequiresRegistrationEligibility { get; set; }
+    }
+
+    private StudentInfo studentInfo = new StudentInfo();
+    private bool isRegistrationOpen = true;
+    private string studentStatus = "Active";
+    private string registrationNumber = "";
+    
+    // Enrollment period validation
+    private DateTime enrollmentStartDate = new DateTime(2025, 10, 18);
+    private DateTime enrollmentEndDate = new DateTime(2025, 10, 30);
+    private bool isWithinEnrollmentPeriod => DateTime.Now >= enrollmentStartDate && DateTime.Now <= enrollmentEndDate;
+    
+    private bool isEligibleForRegistration => studentStatus == "Active" && isRegistrationOpen && isWithinEnrollmentPeriod;
+    private int savedCredits = 0;
+    private List<object> savedEnrollments = new List<object>();
+
+    private List<MenuOption> menuOptions = new List<MenuOption>
+    {
+        new MenuOption { Title = "Enter Course Registration", TargetPage = "/registration", IconPath = "M12 6.5v11M17.5 12h-11", RequiresRegistrationEligibility = true },
+        new MenuOption { Title = "Print Academic Schedule", TargetPage = "/printschedule", IconPath = "M8 7V3h8v4M3 7h18M5 11h14M5 15h14M5 19h14", RequiresRegistrationEligibility = false },
+        new MenuOption { Title = "Academic Record", TargetPage = "/academic-record", IconPath = "M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z", RequiresRegistrationEligibility = false },
+        new MenuOption { Title = "Logout", TargetPage = "/login", IconPath = "M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3v-1a3 3 0 013-3h7a3 3 0 013 3z", RequiresRegistrationEligibility = false }
+    };
+
+    private void HandleAction(string page, bool requiresEligibility)
+    {
+        if (requiresEligibility && !isEligibleForRegistration)
+        {
+            // Block navigation and show specific message if not eligible
+            ShowErrorMessage();
+            return;
+        }
+
+        NavigationManager.NavigateTo(page);
+    }
+
+    private void ShowErrorMessage()
+    {
+        // This will trigger the error message display in the UI
+        StateHasChanged();
+    }
+
+    private void SetStudentInfoByRegistrationNumber(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 6)
+        {
+            // Default active student
+            studentInfo.StudentName = "Demo Student";
+            studentInfo.Status = "Active";
+            studentInfo.College = "Faculty of Engineering";
+            studentInfo.Department = "Mechanical Engineering";
+            studentInfo.GPA = "3.75";
+            studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+            return;
+        }
+
+        // Map registration numbers to match our database exactly
+        switch (registrationNumber)
+        {
+            // Faculty of Engineering - Mechanical Engineering
+            case "2500123":
+                studentInfo.StudentName = "Demo Student";
+                studentInfo.Status = "Active";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Mechanical Engineering";
+                studentInfo.GPA = "3.75";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "2200133": // Suspended
+                studentInfo.StudentName = "Mohamed Ali Hassan";
+                studentInfo.Status = "Suspended";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Mechanical Engineering";
+                studentInfo.GPA = "1.95";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // Faculty of Engineering - Electrical Engineering
+            case "2100124":
+                studentInfo.StudentName = "Ahmed Mohamed Al-Attar";
+                studentInfo.Status = "Active";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Electrical Engineering";
+                studentInfo.GPA = "3.60";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // Faculty of Engineering - Civil Engineering
+            case "2200125":
+                studentInfo.StudentName = "Sara Hassan Mohamed";
+                studentInfo.Status = "Active";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Civil Engineering";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // Faculty of Engineering - Chemical Engineering
+            case "2300126":
+                studentInfo.StudentName = "Omar Ali Ibrahim";
+                studentInfo.Status = "Active";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Chemical Engineering";
+                studentInfo.GPA = "3.30";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // Faculty of Engineering - Marine Engineering
+            case "2400127":
+                studentInfo.StudentName = "Fatima Ahmed Salem";
+                studentInfo.Status = "Active";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Marine Engineering";
+                studentInfo.GPA = "3.20";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // College of Computing & Information Technology - Computer Science
+            case "2100128":
+                studentInfo.StudentName = "Youssef Mahmoud Hassan";
+                studentInfo.Status = "Active";
+                studentInfo.College = "College of Computing & Information Technology";
+                studentInfo.Department = "Computer Science";
+                studentInfo.GPA = "3.60";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "2300134": // Suspended
+                studentInfo.StudentName = "Aisha Khalil Omar";
+                studentInfo.Status = "Suspended";
+                studentInfo.College = "College of Computing & Information Technology";
+                studentInfo.Department = "Computer Science";
+                studentInfo.GPA = "1.95";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // College of Computing & Information Technology - Information Systems
+            case "2200129":
+                studentInfo.StudentName = "Mariam Khaled Ali";
+                studentInfo.Status = "Active";
+                studentInfo.College = "College of Computing & Information Technology";
+                studentInfo.Department = "Information Systems";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // College of Computing & Information Technology - Software Engineering
+            case "2500130":
+                studentInfo.StudentName = "Hassan Mohamed Farouk";
+                studentInfo.Status = "Active";
+                studentInfo.College = "College of Computing & Information Technology";
+                studentInfo.Department = "Software Engineering";
+                studentInfo.GPA = "3.15";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "2100135": // Withdrawn
+                studentInfo.StudentName = "Khalid Youssef Mohamed";
+                studentInfo.Status = "Withdrawn";
+                studentInfo.College = "College of Computing & Information Technology";
+                studentInfo.Department = "Software Engineering";
+                studentInfo.GPA = "2.80";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // College of Business Administration - Business Administration
+            case "2300131":
+                studentInfo.StudentName = "Nour El-Din Ahmed";
+                studentInfo.Status = "Active";
+                studentInfo.College = "College of Business Administration";
+                studentInfo.Department = "Business Administration";
+                studentInfo.GPA = "3.30";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // College of Business Administration - International Business
+            case "2100132":
+                studentInfo.StudentName = "Layla Mahmoud Said";
+                studentInfo.Status = "Active";
+                studentInfo.College = "College of Business Administration";
+                studentInfo.Department = "International Business";
+                studentInfo.GPA = "3.60";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "2400136": // Withdrawn
+                studentInfo.StudentName = "Hala Ahmed Salem";
+                studentInfo.Status = "Withdrawn";
+                studentInfo.College = "College of Business Administration";
+                studentInfo.Department = "Business Administration";
+                studentInfo.GPA = "2.80";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            // Graduated Students
+            case "1900137":
+                studentInfo.StudentName = "Mahmoud Hassan Ali";
+                studentInfo.Status = "Graduated";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Mechanical Engineering";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "2000138":
+                studentInfo.StudentName = "Fatima Mohamed Ibrahim";
+                studentInfo.Status = "Graduated";
+                studentInfo.College = "College of Computing & Information Technology";
+                studentInfo.Department = "Computer Science";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "1900139":
+                studentInfo.StudentName = "Youssef Khalil Said";
+                studentInfo.Status = "Graduated";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Electrical Engineering";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "2100140":
+                studentInfo.StudentName = "Mariam Ahmed Farouk";
+                studentInfo.Status = "Graduated";
+                studentInfo.College = "College of Business Administration";
+                studentInfo.Department = "International Business";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "2200141":
+                studentInfo.StudentName = "Hassan Omar Mohamed";
+                studentInfo.Status = "Graduated";
+                studentInfo.College = "College of Computing & Information Technology";
+                studentInfo.Department = "Information Systems";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+            case "1900142":
+                studentInfo.StudentName = "Nour El-Din Mahmoud";
+                studentInfo.Status = "Graduated";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Civil Engineering";
+                studentInfo.GPA = "3.45";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+                
+            default: // Default active student
+                studentInfo.StudentName = "Demo Student";
+                studentInfo.Status = "Active";
+                studentInfo.College = "Faculty of Engineering";
+                studentInfo.Department = "Mechanical Engineering";
+                studentInfo.GPA = "3.75";
+                studentInfo.TotalAchievementHours = CalculateTotalAchievementHours(registrationNumber).ToString();
+                break;
+        }
+    }
+
+    // In a real app, this method would fetch student status from the API on load
+    protected override async Task OnInitializedAsync()
+    {
+        // Load student status from localStorage
+        try
+        {
+            studentStatus = await JS.InvokeAsync<string>("localStorage.getItem", "studentStatus") ?? "Active";
+            registrationNumber = await JS.InvokeAsync<string>("localStorage.getItem", "registrationNumber") ?? "2100124";
+            
+            // Update student info with loaded registration number and set appropriate data
+            studentInfo.RegistrationNumber = registrationNumber;
+            SetStudentInfoByRegistrationNumber(registrationNumber);
+            
+            // Update studentStatus variable to match the student info
+            studentStatus = studentInfo.Status;
+            
+            // Save the student data to localStorage for other pages to use
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentName", studentInfo.StudentName);
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentDepartment", studentInfo.Department);
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentCollege", studentInfo.College);
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentGPA", studentInfo.GPA);
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentTotalHours", studentInfo.TotalAchievementHours);
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentStatus", studentStatus);
+        }
+        catch { }
+
+        try
+        {
+            var creditsStr = await JS.InvokeAsync<string>("localStorage.getItem", "enrollmentsCredits");
+            int.TryParse(creditsStr, out savedCredits);
+            var json = await JS.InvokeAsync<string>("localStorage.getItem", "enrollments");
+            if (!string.IsNullOrWhiteSpace(json))
+            {
+                savedEnrollments = System.Text.Json.JsonSerializer.Deserialize<List<object>>(json) ?? new List<object>();
+            }
+        }
+        catch { }
+    }
+}

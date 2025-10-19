@@ -1,0 +1,11 @@
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\bin\Debug\net8.0\Online_Registeration.Shared.deps.json
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\bin\Debug\net8.0\Online_Registeration.Shared.dll
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\bin\Debug\net8.0\Online_Registeration.Shared.pdb
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\Online_Registeration.Shared.GeneratedMSBuildEditorConfig.editorconfig
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\Online_Registeration.Shared.AssemblyInfoInputs.cache
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\Online_Registeration.Shared.AssemblyInfo.cs
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\Online_Registeration.Shared.csproj.CoreCompileInputs.cache
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\Online_Registeration.Shared.dll
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\refint\Online_Registeration.Shared.dll
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\Online_Registeration.Shared.pdb
+D:\Academyy\Online_Registeration\Online_Registeration.Shared\obj\Debug\net8.0\ref\Online_Registeration.Shared.dll

@@ -1,0 +1,79 @@
+﻿@* This component displays the visual weekly schedule and highlights conflicts (as required by Page 3) *@
+    <div class="p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="h5 mb-0">Weekly Schedule</h3>
+            <small class="text-muted">Colored cells represent classes; Red indicates conflicts</small>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-bordered table-sm align-middle text-center">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width:120px">Time</th>
+                        <th>Saturday</th>
+                        <th>Sunday</th>
+                        <th>Monday</th>
+                        <th>Tuesday</th>
+                        <th>Wednesday</th>
+                        <th>Thursday</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var timeSlot in TimeSlots)
+                    {
+                        <tr>
+                            <td class="bg-light fw-bold">@timeSlot</td>
+                            @foreach (var day in Days)
+                            {
+                                var course = GetCourseForSlot(day, timeSlot);
+                                <td style="height:64px; position:relative;">
+                                    @if (course != null)
+                                    {
+                                        <div class="@GetSlotStyle(course.IsConflict)" style="position:absolute; inset:4px; border-radius:8px; display:flex; flex-direction:column; justify-content:center;">
+                                            <div class="fw-semibold small">@course.Title</div>
+                                            <div class="text-muted" style="font-size:10px; line-height:1;">@course.Instructor</div>
+                                            @if (!string.IsNullOrEmpty(course.Hall))
+                                            {
+                                                <div class="text-muted" style="font-size:9px; line-height:1;">@course.Hall</div>
+                                            }
+                                        </div>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+@code {
+    [Parameter]
+    public List<ScheduleItem> ScheduleData { get; set; } = new List<ScheduleItem>();
+
+    private List<string> TimeSlots = new List<string> { "08:00 - 09:30", "10:00 - 11:30", "12:00 - 13:30", "14:00 - 15:30", "16:00 - 17:30", "17:00 - 18:30" };
+    private List<string> Days = new List<string> { "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday" };
+
+    public class ScheduleItem
+    {
+        public string CourseCode { get; set; }
+        public string Title { get; set; }
+        public string Day { get; set; }
+        public string TimeSlot { get; set; }
+        public string Instructor { get; set; }
+        public string Hall { get; set; }
+        public bool IsConflict { get; set; }
+    }
+
+    private ScheduleItem GetCourseForSlot(string day, string timeSlot)
+    {
+        return ScheduleData.FirstOrDefault(s => s.Day == day && s.TimeSlot == timeSlot);
+    }
+
+    private string GetSlotStyle(bool isConflict)
+    {
+        return isConflict
+            ? "bg-danger text-white"
+            : "bg-success bg-opacity-25 text-success";
+    }
+}

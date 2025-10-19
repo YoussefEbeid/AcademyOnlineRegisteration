@@ -1,0 +1,4 @@
+wwwroot\appsettings.Development.json
+wwwroot\appsettings.json
+wwwroot\images\arab-academy-logo.png
+wwwroot\js\pdf-download.js

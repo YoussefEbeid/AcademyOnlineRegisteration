@@ -1,0 +1,212 @@
+﻿@page "/"
+@page "/login"
+@using System.ComponentModel.DataAnnotations
+@using System.Net.Http.Json
+@using Online_Registeration.Client.Services
+
+<PageTitle>Login</PageTitle>
+
+<div class="container py-5" dir="@(isEnglish ? "ltr" : "rtl")">
+    <div class="row justify-content-center">
+        <div class="col-md-6 col-lg-5">
+            <div class="card shadow-lg border-0">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                    <h4 class="mb-0">@(isEnglish ? "Online Registration System" : "نظام التسجيل الإلكتروني")</h4>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn @(isEnglish ? "btn-outline-light" : "btn-light")" @onclick="() => SetLanguage(false)">عربي</button>
+                        <button type="button" class="btn @(isEnglish ? "btn-light" : "btn-outline-light")" @onclick="() => SetLanguage(true)">English</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-4">@(isEnglish ? "Please enter your Registration Number and PIN" : "الرجاء إدخال رقم التسجيل و PIN")</p>
+
+                    <EditForm Model="@loginModel" OnValidSubmit="@HandleLogin">
+                        <DataAnnotationsValidator />
+
+                        <div class="mb-3">
+                            <label for="regNo" class="form-label">@(isEnglish ? "Registration Number" : "رقم التسجيل")</label>
+                            <input id="regNo" @bind-value="loginModel.RegistrationNumber" type="text"
+                                   class="form-control" placeholder="@(isEnglish ? "Example: 2100124" : "مثال: 2100124")" />
+                            <div class="form-text text-danger">
+                                <ValidationMessage For="@(() => loginModel.RegistrationNumber)" />
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="pin" class="form-label">@(isEnglish ? "PIN" : "الرقم السري (PIN)")</label>
+                            <input id="pin" @bind-value="loginModel.PIN" type="password"
+                                   class="form-control" placeholder="******" />
+                            <div class="form-text text-danger">
+                                <ValidationMessage For="@(() => loginModel.PIN)" />
+                            </div>
+                        </div>
+
+                        @if (!string.IsNullOrEmpty(errorMessage))
+                        {
+                            <div class="alert alert-danger" role="alert">
+                                <strong>@(isEnglish ? "Login Error:" : "خطأ في الدخول:")</strong> @errorMessage
+                            </div>
+                        }
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary" disabled="@isLoading">
+                                @if (isLoading)
+                                {
+                                    <span>
+                                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                        @(isEnglish ? "Processing..." : "جاري المعالجة...")
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>@(isEnglish ? "Login" : "تسجيل الدخول")</span>
+                                }
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    // --- Injected Services ---
+    [Inject]
+    public NavigationManager NavigationManager { get; set; } = default!;
+
+    [Inject]
+    public IClientAuthenticationService AuthService { get; set; } = default!;
+
+    [Inject]
+    public IJSRuntime JS { get; set; } = default!;
+
+    // --- Model ---
+    public class LoginModel
+    {
+        [Required(ErrorMessage = "Registration Number is required")]
+        public string RegistrationNumber { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "PIN is required")]
+        public string PIN { get; set; } = string.Empty;
+    }
+
+    private LoginModel loginModel = new();
+    private string errorMessage = string.Empty;
+    private bool isLoading = false;
+    private bool isEnglish = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var lang = await JS.InvokeAsync<string>("localStorage.getItem", "language");
+            isEnglish = lang == "en";
+        }
+        catch { }
+    }
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            // Check if student is graduated based on registration number
+            if (IsGraduatedStudent(loginModel.RegistrationNumber))
+            {
+                errorMessage = "The registration number belongs to a graduated student";
+                isLoading = false;
+                return;
+            }
+
+            // Get student status and save to localStorage
+            var studentStatus = GetStudentStatus(loginModel.RegistrationNumber);
+            await JS.InvokeVoidAsync("localStorage.setItem", "studentStatus", studentStatus);
+            await JS.InvokeVoidAsync("localStorage.setItem", "registrationNumber", loginModel.RegistrationNumber);
+
+            var result = await AuthService.LoginAsync(loginModel.RegistrationNumber, loginModel.PIN);
+
+            if (result.IsSuccess)
+            {
+                NavigationManager.NavigateTo("/menu", forceLoad: true);
+            }
+            else
+            {
+                errorMessage = result.Message;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"An unexpected error occurred: {ex.Message}";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private bool IsGraduatedStudent(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 2)
+            return false;
+
+        // Extract the first two digits to determine starting year
+        var firstTwoDigits = registrationNumber.Substring(0, 2);
+        
+        if (int.TryParse(firstTwoDigits, out int yearPrefix))
+        {
+            // Calculate the starting year
+            int startingYear = 2000 + yearPrefix;
+            
+            // Calculate current year
+            int currentYear = DateTime.Now.Year;
+            
+            // Calculate years since starting college
+            int yearsInCollege = currentYear - startingYear;
+            
+            // If student started in 2019 or earlier, they are likely graduated (4+ years)
+            // If student started in 2020, they might be in their 4th year (graduating soon)
+            if (startingYear <= 2019)
+            {
+                return true; // Graduated
+            }
+            else if (startingYear == 2020 && yearsInCollege >= 4)
+            {
+                return true; // Likely graduated
+            }
+        }
+        
+        return false;
+    }
+
+    private string GetStudentStatus(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 2)
+            return "Active";
+
+        // Check for special status codes
+        if (registrationNumber.StartsWith("99"))
+        {
+            return "Withdrawn";
+        }
+        else if (registrationNumber.StartsWith("88"))
+        {
+            return "Suspended";
+        }
+        else if (IsGraduatedStudent(registrationNumber))
+        {
+            return "Graduated";
+        }
+        
+        return "Active";
+    }
+
+    private async Task SetLanguage(bool english)
+    {
+        isEnglish = english;
+        await JS.InvokeVoidAsync("localStorage.setItem", "language", english ? "en" : "ar");
+        StateHasChanged();
+    }
+}

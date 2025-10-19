@@ -1,0 +1,488 @@
+@page "/printschedule"
+@using Online_Registeration.Client.Services
+@using Online_Registeration.Client.Shared
+@using Online_Registeration.Shared.DTOs
+@using System.Text
+@inject IJSRuntime JS
+@inject NavigationManager NavigationManager
+
+<PageTitle>Print Schedule - Academy</PageTitle>
+
+<div class="container py-4" dir="@(isEnglish ? "ltr" : "rtl")">
+    <div class="card shadow-sm">
+        <div class="card-header bg-primary text-white">
+            <div class="d-flex justify-content-between align-items-center">
+                <h1 class="h4 mb-0">@(isEnglish ? "Academic Schedule" : "الجدول الأكاديمي")</h1>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn @(isEnglish ? "btn-outline-light" : "btn-light")" @onclick="() => SetLanguage(false)">عربي</button>
+                    <button type="button" class="btn @(isEnglish ? "btn-light" : "btn-outline-light")" @onclick="() => SetLanguage(true)">English</button>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card-body">
+            <!-- Student Information -->
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <h5 class="text-primary">@(isEnglish ? "Student Information" : "معلومات الطالب")</h5>
+                    <p class="mb-1"><strong>@(isEnglish ? "Name:" : "الاسم:")</strong> @StudentName</p>
+                    <p class="mb-1"><strong>@(isEnglish ? "Registration Number:" : "رقم التسجيل:")</strong> @RegistrationNumber</p>
+                    <p class="mb-1"><strong>@(isEnglish ? "Department:" : "القسم:")</strong> @StudentDepartment</p>
+                </div>
+                <div class="col-md-6">
+                    <h5 class="text-primary">@(isEnglish ? "Academic Information" : "المعلومات الأكاديمية")</h5>
+                    <p class="mb-1"><strong>@(isEnglish ? "Semester:" : "الفصل الدراسي:")</strong> @CurrentSemester</p>
+                    <p class="mb-1"><strong>@(isEnglish ? "Total Credits:" : "إجمالي الساعات:")</strong> @TotalCredits</p>
+                    <p class="mb-1"><strong>@(isEnglish ? "Generated Date:" : "تاريخ الإصدار:")</strong> @GeneratedDate</p>
+                </div>
+            </div>
+
+            <!-- Schedule Table -->
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped">
+                    <thead class="table-dark">
+                        <tr>
+                            <th class="text-center">@(isEnglish ? "Day" : "اليوم")</th>
+                            <th class="text-center">@(isEnglish ? "Time" : "الوقت")</th>
+                            <th class="text-center">@(isEnglish ? "Course Name" : "اسم المقرر")</th>
+                            <th class="text-center">@(isEnglish ? "Course Code" : "كود المقرر")</th>
+                            <th class="text-center">@(isEnglish ? "Instructor" : "المحاضر")</th>
+                            <th class="text-center">@(isEnglish ? "Location" : "المكان")</th>
+                            <th class="text-center">@(isEnglish ? "Type" : "النوع")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (ScheduleData.Any())
+                        {
+                            @foreach (var item in ScheduleData.OrderBy(s => GetDayOrder(s.Day)).ThenBy(s => s.TimeSlot))
+                            {
+                                <tr class="@(item.IsConflict ? "table-danger" : "")">
+                                    <td class="text-center">@item.Day</td>
+                                    <td class="text-center">@item.TimeSlot</td>
+                                    <td class="text-center">@item.Title</td>
+                                    <td>@item.CourseCode</td>
+                                    <td>@item.Instructor</td>
+                                    <td class="text-center">@item.Hall</td>
+                                    <td class="text-center">
+                                        <span class="badge @(item.Title.Contains("(Lab)") ? "bg-success" : "bg-primary")">
+                                            @(item.Title.Contains("(Lab)") ? (isEnglish ? "Lab" : "مختبر") : (isEnglish ? "Lecture" : "محاضرة"))
+                                        </span>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center text-muted py-4">
+                                    @(isEnglish ? "No schedule data available" : "لا توجد بيانات جدول متاحة")
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="d-flex justify-content-between mt-4">
+                <div>
+                    <button @onclick="PrintSchedulePage" class="btn btn-primary me-2">
+                        <i class="fas fa-print"></i> @(isEnglish ? "Print Schedule" : "طباعة الجدول")
+                    </button>
+                    <button @onclick="DownloadPDF" class="btn btn-success me-2">
+                        <i class="fas fa-download"></i> @(isEnglish ? "Download PDF" : "تحميل PDF")
+                    </button>
+                </div>
+                <div>
+                    <button @onclick="NavigateToMenu" class="btn btn-secondary">
+                        <i class="fas fa-arrow-left"></i> @(isEnglish ? "Back to Menu" : "العودة للقائمة")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    // Student Information
+    private string StudentName = "";
+    private string RegistrationNumber = "";
+    private string StudentDepartment = "";
+    private string CurrentSemester = "";
+    private int TotalCredits = 0;
+    private string GeneratedDate = "";
+    private bool isEnglish = true;
+
+    // Schedule Data
+    private List<ScheduleItem> ScheduleData = new List<ScheduleItem>();
+
+    public class ScheduleItem
+    {
+        public string CourseCode { get; set; } = string.Empty;
+        public string Title { get; set; } = string.Empty;
+        public string Day { get; set; } = string.Empty;
+        public string TimeSlot { get; set; } = string.Empty;
+        public string Instructor { get; set; } = string.Empty;
+        public string Hall { get; set; } = string.Empty;
+        public bool IsConflict { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Load language preference
+        try
+        {
+            var lang = await JS.InvokeAsync<string>("localStorage.getItem", "language");
+            isEnglish = lang == "en";
+        }
+        catch { }
+
+        // Load student information
+        await LoadStudentInformation();
+        
+        // Load schedule data
+        await LoadScheduleData();
+    }
+
+    private async Task LoadStudentInformation()
+    {
+        try
+        {
+            // Get the current registration number from localStorage
+            var currentRegNumber = await JS.InvokeAsync<string>("localStorage.getItem", "registrationNumber") ?? "2500123";
+            
+            // Set student information based on registration number (same logic as Menu.razor)
+            SetStudentInfoByRegistrationNumber(currentRegNumber);
+            
+            GeneratedDate = DateTime.Now.ToString("dd/MM/yyyy HH:mm");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading student information: {ex.Message}");
+            // Fallback to default values
+            StudentName = "Demo Student";
+            RegistrationNumber = "2500123";
+            StudentDepartment = "Mechanical Engineering";
+            CurrentSemester = "Semester 1 - Fall 2025";
+        }
+    }
+
+    private void SetStudentInfoByRegistrationNumber(string registrationNumber)
+    {
+        if (string.IsNullOrEmpty(registrationNumber) || registrationNumber.Length < 6)
+        {
+            // Default active student
+            StudentName = "Demo Student";
+            RegistrationNumber = "2500123";
+            StudentDepartment = "Mechanical Engineering";
+            CurrentSemester = "Semester 1 - Fall 2025";
+            return;
+        }
+
+        // Map registration numbers to match our database exactly
+        switch (registrationNumber)
+        {
+            // Faculty of Engineering - Mechanical Engineering
+            case "2500123":
+                StudentName = "Demo Student";
+                StudentDepartment = "Mechanical Engineering";
+                CurrentSemester = "Semester 1 - Fall 2025";
+                break;
+            case "2200133": // Suspended
+                StudentName = "Mohamed Ali Hassan";
+                StudentDepartment = "Mechanical Engineering";
+                CurrentSemester = "Semester 7 - Fall 2025";
+                break;
+                
+            // Faculty of Engineering - Electrical Engineering
+            case "2100124":
+                StudentName = "Ahmed Mohamed Al-Attar";
+                StudentDepartment = "Electrical Engineering";
+                CurrentSemester = "Semester 9 - Fall 2025";
+                break;
+                
+            // Faculty of Engineering - Civil Engineering
+            case "2200125":
+                StudentName = "Sara Hassan Mohamed";
+                StudentDepartment = "Civil Engineering";
+                CurrentSemester = "Semester 7 - Fall 2025";
+                break;
+                
+            // Faculty of Engineering - Chemical Engineering
+            case "2300126":
+                StudentName = "Omar Ali Ibrahim";
+                StudentDepartment = "Chemical Engineering";
+                CurrentSemester = "Semester 5 - Fall 2025";
+                break;
+                
+            // Faculty of Engineering - Marine Engineering
+            case "2400127":
+                StudentName = "Fatima Ahmed Salem";
+                StudentDepartment = "Marine Engineering";
+                CurrentSemester = "Semester 3 - Fall 2025";
+                break;
+                
+            // College of Computing & Information Technology - Computer Science
+            case "2100128":
+                StudentName = "Youssef Mahmoud Hassan";
+                StudentDepartment = "Computer Science";
+                CurrentSemester = "Semester 9 - Fall 2025";
+                break;
+            case "2300134": // Suspended
+                StudentName = "Aisha Khalil Omar";
+                StudentDepartment = "Computer Science";
+                CurrentSemester = "Semester 5 - Fall 2025";
+                break;
+                
+            // College of Computing & Information Technology - Information Systems
+            case "2200129":
+                StudentName = "Mariam Khaled Ali";
+                StudentDepartment = "Information Systems";
+                CurrentSemester = "Semester 7 - Fall 2025";
+                break;
+                
+            // College of Computing & Information Technology - Software Engineering
+            case "2500130":
+                StudentName = "Hassan Mohamed Farouk";
+                StudentDepartment = "Software Engineering";
+                CurrentSemester = "Semester 1 - Fall 2025";
+                break;
+            case "2100135": // Withdrawn
+                StudentName = "Khalid Youssef Mohamed";
+                StudentDepartment = "Software Engineering";
+                CurrentSemester = "Semester 9 - Fall 2025";
+                break;
+                
+            // College of Business Administration - Business Administration
+            case "2300131":
+                StudentName = "Nour El-Din Ahmed";
+                StudentDepartment = "Business Administration";
+                CurrentSemester = "Semester 5 - Fall 2025";
+                break;
+                
+            // College of Business Administration - International Business
+            case "2100132":
+                StudentName = "Layla Mahmoud Said";
+                StudentDepartment = "International Business";
+                CurrentSemester = "Semester 9 - Fall 2025";
+                break;
+            case "2400136": // Withdrawn
+                StudentName = "Hala Ahmed Salem";
+                StudentDepartment = "Business Administration";
+                CurrentSemester = "Semester 3 - Fall 2025";
+                break;
+                
+            // Graduated Students
+            case "1900137":
+                StudentName = "Mahmoud Hassan Ali";
+                StudentDepartment = "Mechanical Engineering";
+                CurrentSemester = "Graduated";
+                break;
+            case "2000138":
+                StudentName = "Fatima Mohamed Ibrahim";
+                StudentDepartment = "Computer Science";
+                CurrentSemester = "Graduated";
+                break;
+            case "1900139":
+                StudentName = "Youssef Khalil Said";
+                StudentDepartment = "Electrical Engineering";
+                CurrentSemester = "Graduated";
+                break;
+            case "2100140":
+                StudentName = "Mariam Ahmed Farouk";
+                StudentDepartment = "International Business";
+                CurrentSemester = "Graduated";
+                break;
+            case "2200141":
+                StudentName = "Hassan Omar Mohamed";
+                StudentDepartment = "Information Systems";
+                CurrentSemester = "Graduated";
+                break;
+            case "1900142":
+                StudentName = "Nour El-Din Mahmoud";
+                StudentDepartment = "Civil Engineering";
+                CurrentSemester = "Graduated";
+                break;
+                
+            default: // Default active student
+                StudentName = "Demo Student";
+                StudentDepartment = "Mechanical Engineering";
+                CurrentSemester = "Semester 1 - Fall 2025";
+                break;
+        }
+        
+        RegistrationNumber = registrationNumber;
+    }
+
+    private async Task LoadScheduleData()
+    {
+        try
+        {
+            // Load schedule data from localStorage (student-specific)
+            var scheduleJson = await JS.InvokeAsync<string>("localStorage.getItem", $"printScheduleData_{RegistrationNumber}");
+            if (!string.IsNullOrEmpty(scheduleJson))
+            {
+                ScheduleData = System.Text.Json.JsonSerializer.Deserialize<List<ScheduleItem>>(scheduleJson) ?? new List<ScheduleItem>();
+            }
+            
+            // Calculate total credits (student-specific)
+            var creditsJson = await JS.InvokeAsync<string>("localStorage.getItem", $"enrollmentsCredits_{RegistrationNumber}");
+            if (!string.IsNullOrEmpty(creditsJson) && int.TryParse(creditsJson, out int credits))
+            {
+                TotalCredits = credits;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading schedule data: {ex.Message}");
+        }
+    }
+
+    private async Task PrintSchedulePage()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("window.print");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error printing schedule: {ex.Message}");
+        }
+    }
+
+    private void NavigateToMenu()
+    {
+        NavigationManager.NavigateTo("/menu");
+    }
+
+    private async Task DownloadPDF()
+    {
+        try
+        {
+            // Load the script first
+            await JS.InvokeVoidAsync("eval", @"
+                if (typeof window.downloadPDF === 'undefined') {
+                    window.downloadPDF = function(htmlContent, filename) {
+                        try {
+                            const blob = new Blob([htmlContent], { type: 'text/html' });
+                            const url = URL.createObjectURL(blob);
+                            const a = document.createElement('a');
+                            a.href = url;
+                            a.download = filename;
+                            document.body.appendChild(a);
+                            a.click();
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(url);
+                        } catch (error) {
+                            console.error('Error downloading PDF:', error);
+                            alert('Error generating PDF. Please try printing instead.');
+                        }
+                    };
+                }
+            ");
+            
+            // Generate PDF content
+            var pdfContent = GeneratePDFContent();
+            
+            // Create and download the PDF
+            await JS.InvokeVoidAsync("downloadPDF", pdfContent, $"Schedule_{RegistrationNumber}_{DateTime.Now:yyyyMMdd}.html");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error downloading PDF: {ex.Message}");
+        }
+    }
+
+    private string GeneratePDFContent()
+    {
+        var tableRows = new StringBuilder();
+        foreach (var item in ScheduleData.OrderBy(s => GetDayOrder(s.Day)).ThenBy(s => s.TimeSlot))
+        {
+            tableRows.AppendLine($"<tr>");
+            tableRows.AppendLine($"<td>{item.Day}</td>");
+            tableRows.AppendLine($"<td>{item.TimeSlot}</td>");
+            tableRows.AppendLine($"<td>{item.Title}</td>");
+            tableRows.AppendLine($"<td>{item.CourseCode}</td>");
+            tableRows.AppendLine($"<td>{item.Instructor}</td>");
+            tableRows.AppendLine($"<td>{item.Hall}</td>");
+            tableRows.AppendLine($"<td>{(item.Title.Contains("(Lab)") ? "Lab" : "Lecture")}</td>");
+            tableRows.AppendLine($"</tr>");
+        }
+
+        var html = $@"
+        <html>
+        <head>
+            <title>Academic Schedule - {StudentName}</title>
+            <style>
+                body {{ font-family: Arial, sans-serif; margin: 20px; }}
+                .header {{ text-align: center; margin-bottom: 30px; }}
+                .student-info {{ margin-bottom: 20px; }}
+                table {{ width: 100%; border-collapse: collapse; margin-bottom: 20px; }}
+                th, td {{ border: 1px solid #ddd; padding: 8px; text-align: left; }}
+                th {{ background-color: #f2f2f2; }}
+                .footer {{ text-align: center; margin-top: 30px; font-size: 12px; color: #666; }}
+            </style>
+        </head>
+        <body>
+            <div class='header'>
+                <h1>Academic Schedule</h1>
+                <h2>{StudentName}</h2>
+            </div>
+            
+            <div class='student-info'>
+                <p><strong>Registration Number:</strong> {RegistrationNumber}</p>
+                <p><strong>Department:</strong> {StudentDepartment}</p>
+                <p><strong>Semester:</strong> {CurrentSemester}</p>
+                <p><strong>Total Credits:</strong> {TotalCredits}</p>
+                <p><strong>Generated:</strong> {GeneratedDate}</p>
+            </div>
+            
+            <table>
+                <thead>
+                    <tr>
+                        <th>Day</th>
+                        <th>Time</th>
+                        <th>Course Name</th>
+                        <th>Course Code</th>
+                        <th>Instructor</th>
+                        <th>Location</th>
+                        <th>Type</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {tableRows.ToString()}
+                </tbody>
+            </table>
+            
+            <div class='footer'>
+                <p>Generated on {DateTime.Now:dd/MM/yyyy HH:mm} | Academy Registration System</p>
+            </div>
+        </body>
+        </html>";
+        
+        return html;
+    }
+
+    private async Task SetLanguage(bool english)
+    {
+        isEnglish = english;
+        await JS.InvokeVoidAsync("localStorage.setItem", "language", english ? "en" : "ar");
+        StateHasChanged();
+    }
+
+    private int GetDayOrder(string day)
+    {
+        // Order days from Saturday to Thursday (weekend first, then weekdays)
+        return day switch
+        {
+            "Saturday" => 1,
+            "Sunday" => 2,
+            "Monday" => 3,
+            "Tuesday" => 4,
+            "Wednesday" => 5,
+            "Thursday" => 6,
+            "Friday" => 7,
+            _ => 8 // Any other day goes last
+        };
+    }
+}

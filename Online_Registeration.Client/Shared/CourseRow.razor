@@ -1,0 +1,404 @@
+﻿@using Online_Registeration.Client.Pages
+
+<tr class="@(IsStudentDepartment ? "" : "view-only-row")">
+    <td class="text-end">@Course.CourseCode</td>
+    <td class="text-end">
+        @Course.Title 
+        @if (!IsStudentDepartment)
+        {
+            <span class="badge view-only-badge ms-2">@(IsEnglish ? "View Only" : "عرض فقط")</span>
+        }
+    </td>
+    <td class="text-center">
+        <span class="text-muted">@GetCurrentStudentSemester()</span>
+    </td>
+    <td class="text-center">@Course.Credits</td>
+    <td class="text-center">
+        @if (Course.PrereqStatus != "OK")
+        {
+            <span class="badge bg-danger">@Course.PrereqStatus</span>
+        }
+        else if (IsStudentDepartment)
+        {
+            <span class="badge bg-success">@(IsEnglish ? "Eligible" : "مؤهل")</span>
+        }
+        else
+        {
+            <span class="badge view-only-badge">@(IsEnglish ? "View Only" : "عرض فقط")</span>
+        }
+    </td>
+    <td class="text-end">
+        <button @onclick="() => OnToggleSections.InvokeAsync(Course.CourseCode)"
+                class="btn btn-sm btn-outline-primary">
+            @(IsExpanded ? (IsEnglish ? "Hide Sections" : "إخفاء الشُعب") : (IsEnglish ? "Show Sections" : "عرض الشُعب"))
+        </button>
+    </td>
+    </tr>
+
+@if (IsExpanded)
+{
+    <tr class="bg-light">
+        <td colspan="6" class="p-3">
+            <h4 class="h6 mb-2">@(IsEnglish ? "Available Sections:" : "الشُعب المتاحة:") @Course.Title</h4>
+            <table class="table table-bordered table-sm">
+                <thead class="table-light">
+                    <tr>
+                        <th class="text-end">@(IsEnglish ? "Type" : "النوع")</th>
+                        <th class="text-end">@(IsEnglish ? "Group" : "المجموعة")</th>
+                        <th class="text-end">@(IsEnglish ? "Instructor" : "المُحاضر")</th>
+                        <th class="text-end">@(IsEnglish ? "Schedule" : "المواعيد")</th>
+                        <th class="text-end">@(IsEnglish ? "Capacity (Remaining)" : "السعة (متبقي)")</th>
+                        <th class="text-center">@(IsEnglish ? "Action" : "إجراء")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var sec in GetSectionsWithUpdatedCapacity())
+                    {
+                        <tr class="@(sec.Conflict ? "table-danger" : "")">
+                            <td class="text-end">
+                                <span class="badge @(sec.SectionType == "Lecture" ? "bg-primary" : sec.SectionType == "Lab" ? "bg-success" : "bg-info") d-flex align-items-center">
+                                    <i class="@(sec.SectionType == "Lecture" ? "fas fa-chalkboard-teacher" : sec.SectionType == "Lab" ? "fas fa-flask" : "fas fa-info-circle") me-1"></i>
+                                    @sec.SectionType
+                                </span>
+                            </td>
+                            <td class="text-end">@sec.Group</td>
+                            <td class="text-end">@sec.Instructor</td>
+                            <td class="text-end">@sec.Schedule</td>
+                            <td class="text-end">
+                                <span class="badge @(sec.Capacity == sec.Enrolled ? "bg-danger" : sec.Capacity - sec.Enrolled <= 5 ? "bg-warning" : "bg-light text-dark")">
+                                    <i class="fas fa-users me-1"></i>
+                                    @(sec.Capacity - sec.Enrolled) / @sec.Capacity
+                                    @if (sec.Capacity == sec.Enrolled)
+                                    {
+                                        <span class="ms-1">@(IsEnglish ? "Full" : "ممتلئ")</span>
+                                    }
+                                </span>
+                            </td>
+                            <td class="text-center">
+                                @if (sec.Conflict || sec.Capacity == sec.Enrolled)
+                                {
+                                    <button disabled class="btn btn-sm btn-outline-danger">
+                                        <i class="fas fa-times-circle me-1"></i>
+                                        @(IsEnglish ? "Not Available" : "غير متاح")
+                                    </button>
+                                }
+                                else if (!IsStudentDepartment)
+                                {
+                                    <button disabled class="btn btn-sm btn-outline-secondary">
+                                        <i class="fas fa-eye me-1"></i>
+                                        @(IsEnglish ? "View Only" : "عرض فقط")
+                                    </button>
+                                }
+                                else if (sec.SectionType == "Lab")
+                                {
+                                    <button disabled class="btn btn-sm btn-outline-success">
+                                        <i class="fas fa-cog me-1"></i>
+                                        @(IsEnglish ? "Auto-Added" : "يضاف تلقائياً")
+                                    </button>
+                                }
+                                else
+                                {
+                                    <button @onclick="() => RegisterSection(sec)" class="btn btn-sm btn-success">
+                                        <i class="fas fa-plus-circle me-1"></i>
+                                        @(IsEnglish ? "Register" : "تسجيل")
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </td>
+    </tr>
+}
+
+@code {
+    [Parameter]
+    public Registration.CourseModel Course { get; set; }
+
+    [Parameter]
+    public bool IsExpanded { get; set; }
+
+    [Parameter]
+    public bool IsEnglish { get; set; }
+
+    [Parameter]
+    public bool IsStudentDepartment { get; set; }
+
+    [Parameter]
+    public int CurrentStudentSemester { get; set; } = 5;
+
+    [Parameter]
+    public EventCallback<string> OnToggleSections { get; set; }
+
+    [Parameter]
+    public EventCallback<(string courseCode, int sectionId, int credits, string schedule, string instructor, string sectionType, string group)> OnRegisterSection { get; set; }
+
+    [Parameter]
+    public EventCallback OnCapacityChanged { get; set; }
+
+    private string GetSemesterBadgeClass(int semester)
+    {
+        // No color coding - just return a neutral class
+        return "bg-secondary";
+    }
+
+    private int GetCurrentStudentSemester()
+    {
+        // Use the parameter passed from the parent component
+        return CurrentStudentSemester;
+    }
+
+    [Inject]
+    public IJSRuntime JS { get; set; }
+    
+    private Dictionary<int, int> sectionCapacities = new Dictionary<int, int>();
+
+    private class SectionViewModel
+    {
+        public int Id { get; set; }
+        public string Instructor { get; set; }
+        public string Schedule { get; set; }
+        public int Capacity { get; set; }
+        public int Enrolled { get; set; }
+        public bool Conflict { get; set; }
+        public string SectionType { get; set; } = string.Empty; // Lecture, Lab, Tutorial
+        public string Group { get; set; } = string.Empty; // Group A, B, C, etc.
+    }
+
+    // Note: Using single-day schedule strings to integrate with TimetableGrid easily
+    // Schedule times: 8 AM - 6 PM only with Hall information
+    private List<SectionViewModel> MockSections = new List<SectionViewModel>
+    {
+        // Lecture Sections - 8 AM to 6 PM with Halls (More Available)
+        new SectionViewModel { Id = 101, Instructor = "Dr. Ahmed Ali", Schedule = "Saturday 08:00 - 09:30 Hall 1", Capacity = 25, Enrolled = 2, Conflict = false, SectionType = "Lecture", Group = "Group A" },
+        new SectionViewModel { Id = 102, Instructor = "Dr. Sarah Fouad", Schedule = "Sunday 10:00 - 11:30 Hall 2", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lecture", Group = "Group B" },
+        new SectionViewModel { Id = 103, Instructor = "Dr. Omar Khalil", Schedule = "Monday 08:00 - 09:30 Hall 3", Capacity = 25, Enrolled = 3, Conflict = false, SectionType = "Lecture", Group = "Group C" },
+        new SectionViewModel { Id = 104, Instructor = "Dr. Mohamed Hassan", Schedule = "Tuesday 10:00 - 11:30 Hall 4", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lecture", Group = "Group D" },
+        new SectionViewModel { Id = 105, Instructor = "Ms. Fatima Al-Zahra", Schedule = "Wednesday 08:00 - 09:30 Hall 5", Capacity = 25, Enrolled = 2, Conflict = false, SectionType = "Lecture", Group = "Group E" },
+        new SectionViewModel { Id = 106, Instructor = "Dr. Khalid Al-Mahmoud", Schedule = "Thursday 10:00 - 11:30 Hall 6", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lecture", Group = "Group F" },
+        new SectionViewModel { Id = 107, Instructor = "Dr. Ibrahim Al-Rashid", Schedule = "Saturday 12:00 - 13:30 Hall 7", Capacity = 25, Enrolled = 2, Conflict = false, SectionType = "Lecture", Group = "Group G" },
+        new SectionViewModel { Id = 108, Instructor = "Dr. Layla Al-Mahmoud", Schedule = "Sunday 14:00 - 15:30 Hall 8", Capacity = 25, Enrolled = 2, Conflict = false, SectionType = "Lecture", Group = "Group H" },
+        new SectionViewModel { Id = 109, Instructor = "Dr. Youssef Al-Sayed", Schedule = "Monday 12:00 - 13:30 Hall 9", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lecture", Group = "Group I" },
+        new SectionViewModel { Id = 110, Instructor = "Dr. Mariam Al-Zahra", Schedule = "Tuesday 16:00 - 17:30 Hall 10", Capacity = 25, Enrolled = 2, Conflict = false, SectionType = "Lecture", Group = "Group J" },
+        new SectionViewModel { Id = 111, Instructor = "Dr. Ahmed Hassan", Schedule = "Wednesday 17:00 - 18:30 Hall 11", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lecture", Group = "Group K" },
+        
+        // Lab Sections - 8 AM to 6 PM with Different Instructors and Halls (More Available)
+        new SectionViewModel { Id = 201, Instructor = "Ms. Lina Hassan", Schedule = "Saturday 10:00 - 11:30 Lab 1", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group A" },
+        new SectionViewModel { Id = 202, Instructor = "Mr. Youssef Al-Sayed", Schedule = "Sunday 12:00 - 13:30 Lab 2", Capacity = 25, Enrolled = 2, Conflict = false, SectionType = "Lab", Group = "Group B" },
+        new SectionViewModel { Id = 203, Instructor = "Ms. Nour Ibrahim", Schedule = "Monday 10:00 - 11:30 Lab 3", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group C" },
+        new SectionViewModel { Id = 204, Instructor = "Mr. Hassan Al-Rashid", Schedule = "Tuesday 12:00 - 13:30 Lab 4", Capacity = 25, Enrolled = 2, Conflict = false, SectionType = "Lab", Group = "Group D" },
+        new SectionViewModel { Id = 205, Instructor = "Ms. Aisha Omar", Schedule = "Wednesday 10:00 - 11:30 Lab 5", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group E" },
+        new SectionViewModel { Id = 206, Instructor = "Mr. Ali Al-Najjar", Schedule = "Thursday 12:00 - 13:30 Lab 6", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group F" },
+        new SectionViewModel { Id = 207, Instructor = "Ms. Fatima Al-Mahmoud", Schedule = "Saturday 14:00 - 15:30 Lab 7", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group G" },
+        new SectionViewModel { Id = 208, Instructor = "Mr. Khalid Al-Sayed", Schedule = "Sunday 16:00 - 17:30 Lab 8", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group H" },
+        new SectionViewModel { Id = 209, Instructor = "Ms. Sarah Al-Hassan", Schedule = "Monday 17:00 - 18:30 Lab 9", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group I" },
+        new SectionViewModel { Id = 210, Instructor = "Mr. Omar Al-Rashid", Schedule = "Tuesday 18:00 - 19:30 Lab 10", Capacity = 25, Enrolled = 1, Conflict = false, SectionType = "Lab", Group = "Group J" },
+    };
+
+    private List<SectionViewModel> GetSectionsWithUpdatedCapacity()
+    {
+        var sections = new List<SectionViewModel>();
+        
+        // Generate unique sections for this specific course
+        var courseSections = GenerateUniqueSectionsForCourse();
+        
+        foreach (var section in courseSections)
+        {
+            // Create a copy and update the enrolled count based on localStorage
+            var updatedSection = new SectionViewModel
+            {
+                Id = section.Id,
+                Instructor = section.Instructor,
+                Schedule = section.Schedule,
+                Capacity = section.Capacity,
+                Enrolled = 0, // Start with 0 enrolled
+                Conflict = false, // No conflicts by default
+                SectionType = section.SectionType,
+                Group = section.Group
+            };
+            
+            // Apply saved capacity data if available
+            if (sectionCapacities.ContainsKey(section.Id))
+            {
+                var remaining = Math.Max(0, sectionCapacities[section.Id]);
+                updatedSection.Enrolled = Math.Max(0, section.Capacity - remaining);
+            }
+            else
+            {
+                // Initialize with full capacity if no saved data
+                updatedSection.Enrolled = 0;
+                // Initialize capacity in localStorage
+                sectionCapacities[section.Id] = section.Capacity;
+            }
+            
+            // Check for conflicts with existing schedule
+            updatedSection.Conflict = CheckForScheduleConflicts(updatedSection.Schedule);
+            
+            sections.Add(updatedSection);
+        }
+        
+        return sections;
+    }
+    
+    private bool CheckForScheduleConflicts(string schedule)
+    {
+        // Simple conflict detection - in a real system, this would check against
+        // the student's current schedule and other registered courses
+        // For now, return false to avoid false conflicts
+        return false;
+    }
+
+    private List<SectionViewModel> GenerateUniqueSectionsForCourse()
+    {
+        // Generate systematic, conflict-free sections based on course code
+        var courseCode = Course.CourseCode;
+        var stableHash = 0;
+        foreach (char c in courseCode)
+        {
+            stableHash = ((stableHash << 5) - stableHash) + c;
+            stableHash = stableHash & stableHash; // Convert to 32-bit integer
+        }
+        
+        var sections = new List<SectionViewModel>();
+        var professors = new[] {
+            "Dr. Ahmed Ali", "Dr. Sarah Fouad", "Dr. Omar Khalil", "Dr. Mohamed Hassan", "Ms. Fatima Al-Zahra",
+            "Dr. Khalid Al-Mahmoud", "Dr. Ibrahim Al-Rashid", "Dr. Layla Al-Mahmoud", "Dr. Youssef Al-Sayed",
+            "Dr. Mariam Al-Zahra", "Dr. Ahmed Hassan", "Dr. Nour Al-Sayed", "Dr. Khalid Al-Rashid",
+            "Dr. Aisha Al-Mahmoud", "Dr. Youssef Al-Hassan", "Dr. Fatima Al-Najjar", "Dr. Omar Al-Zahra"
+        };
+        
+        var labInstructors = new[] {
+            "Ms. Lina Hassan", "Mr. Youssef Al-Sayed", "Ms. Nour Ibrahim", "Mr. Hassan Al-Rashid",
+            "Ms. Aisha Omar", "Mr. Ali Al-Najjar", "Ms. Fatima Al-Mahmoud", "Mr. Khalid Al-Sayed",
+            "Ms. Sarah Al-Hassan", "Mr. Omar Al-Rashid", "Ms. Nour Al-Zahra", "Mr. Ahmed Al-Mahmoud",
+            "Ms. Layla Al-Sayed", "Mr. Ibrahim Al-Hassan", "Ms. Mariam Al-Najjar", "Mr. Khalid Al-Zahra"
+        };
+        
+        // Systematic schedule generation to avoid conflicts
+        var days = new[] { "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday" };
+        var timeSlots = new[] { "08:00 - 09:30", "10:00 - 11:30", "12:00 - 13:30", "14:00 - 15:30", "16:00 - 17:30", "17:00 - 18:30" };
+        
+        // Generate 3 lecture sections with systematic scheduling
+        for (int i = 0; i < 3; i++)
+        {
+            // Use systematic assignment to avoid conflicts
+            var dayIndex = (Math.Abs(stableHash) + i) % days.Length;
+            var timeIndex = (Math.Abs(stableHash) + i * 2) % timeSlots.Length;
+            var professorIndex = (Math.Abs(stableHash) + i) % professors.Length;
+            var labInstructorIndex = (Math.Abs(stableHash) + i) % labInstructors.Length;
+            
+            var day = days[dayIndex];
+            var time = timeSlots[timeIndex];
+            var hall = (Math.Abs(stableHash) + i) % 12 + 1; // Hall 1-12
+            var professor = professors[professorIndex];
+            var labInstructor = labInstructors[labInstructorIndex];
+            var lectureId = 100 + i + (Math.Abs(stableHash) % 1000);
+            
+            // Lecture section
+            sections.Add(new SectionViewModel
+            {
+                Id = lectureId,
+                Instructor = professor,
+                Schedule = $"{day} {time} Hall {hall}",
+                Capacity = 25, // Maximum capacity 25
+                Enrolled = 0, // Start with 0 enrolled
+                Conflict = false,
+                SectionType = "Lecture",
+                Group = $"Group {(char)('A' + i)}"
+            });
+            
+            // Lab section - schedule on different day/time to avoid conflicts
+            var labDayIndex = (dayIndex + 1) % days.Length;
+            var labTimeIndex = (timeIndex + 1) % timeSlots.Length;
+            var labDay = days[labDayIndex];
+            var labTime = timeSlots[labTimeIndex];
+            var lab = (hall + 1) % 12 + 1; // Different lab number
+            
+            sections.Add(new SectionViewModel
+            {
+                Id = lectureId + 100,
+                Instructor = labInstructor,
+                Schedule = $"{labDay} {labTime} Lab {lab}",
+                Capacity = 25, // Maximum capacity 25
+                Enrolled = 0, // Start with 0 enrolled
+                Conflict = false,
+                SectionType = "Lab",
+                Group = $"Group {(char)('A' + i)}"
+            });
+        }
+        
+        return sections;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCapacityData();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Reload capacity data when parameters change (e.g., when course changes)
+        await LoadCapacityData();
+    }
+    
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            // Reload capacity data after each render to catch updates
+            await LoadCapacityData();
+        }
+    }
+
+    private async Task LoadCapacityData()
+    {
+        try
+        {
+            var capacityJson = await JS.InvokeAsync<string>("localStorage.getItem", "sectionCapacities");
+            if (!string.IsNullOrEmpty(capacityJson))
+            {
+                var capacities = System.Text.Json.JsonSerializer.Deserialize<Dictionary<int, int>>(capacityJson);
+                if (capacities != null)
+                {
+                    // Store the capacity data for use in GetSectionsWithUpdatedCapacity
+                    sectionCapacities = capacities;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading capacity data: {ex.Message}");
+        }
+    }
+
+    private async Task RegisterSection(SectionViewModel section)
+    {
+        // Call the parent's register method
+        await OnRegisterSection.InvokeAsync((Course.CourseCode, section.Id, Course.Credits, section.Schedule, section.Instructor, section.SectionType, section.Group));
+        
+        // Refresh capacity data after registration
+        await LoadCapacityData();
+        
+        // Notify parent that capacity changed
+        await OnCapacityChanged.InvokeAsync();
+        
+        // Force re-render to show updated capacity
+        StateHasChanged();
+    }
+
+    public async Task RefreshCapacityData()
+    {
+        await LoadCapacityData();
+        StateHasChanged();
+    }
+    
+    // Force refresh when parent component updates capacity
+    public void ForceRefresh()
+    {
+        InvokeAsync(async () => {
+            await LoadCapacityData();
+            StateHasChanged();
+        });
+    }
+}
